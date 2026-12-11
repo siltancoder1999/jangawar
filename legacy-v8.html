@@ -1,0 +1,1771 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes" />
+  <title>جەنگاوەر - یاری ستراتیژی جەنگی 3D</title>
+  <link rel="stylesheet" href="local-ui.css">
+  <script async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onload="var gl=document.createElement('script');gl.src='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';document.head.appendChild(gl)"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Noto Kufi Arabic', system-ui, sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #07080b;
+      color: #e2e8f0;
+    }
+
+    /* شاشەی سەرەتا بە وێنە ئەسڵییەکەی خۆت بەبێ دەستکاری */
+    .splash-container {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      width: 100%;
+      height: 100dvh;
+      background: #07080b;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      overflow: hidden;
+    }
+    .splash-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      z-index: 1;
+    }
+    @media (min-width: 640px) {
+      .splash-img {
+        object-fit: contain;
+        background: radial-gradient(circle at center, #1c150e 0%, #07080b 85%);
+      }
+    }
+
+    @keyframes tacticalGlow {
+      0%, 100% {
+        box-shadow: 0 0 18px rgba(217, 119, 6, 0.55), inset 0 1px 0 rgba(254, 240, 138, 0.45);
+      }
+      50% {
+        box-shadow: 0 0 32px rgba(245, 158, 11, 0.85), inset 0 1px 0 rgba(254, 240, 138, 0.75);
+      }
+    }
+    .btn-tactical-gold {
+      background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+      border: 1px solid #f59e0b;
+      animation: tacticalGlow 2.6s infinite ease-in-out;
+      transition: transform 0.12s, filter 0.12s;
+    }
+    .btn-tactical-gold:active {
+      transform: scale(0.98);
+      filter: brightness(1.15);
+    }
+
+    /* نەخشەی کوردستان بە ڕسمی ئەسڵی map.webp بەبێ دەستکاری */
+    .map-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 760px;
+      aspect-ratio: 1000 / 968;
+      margin: auto;
+      border-radius: 0.75rem;
+      overflow: hidden;
+      background: #ffffff;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(217, 119, 6, 0.45);
+    }
+    .map-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+    }
+
+    .city-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.18s ease;
+    }
+    .city-pin:hover, .city-pin:active {
+      transform: translate(-50%, -50%) scale(1.16);
+      z-index: 25;
+    }
+
+    @keyframes flagFlutter {
+      0%, 100% { transform: skewY(0deg) scaleX(1); }
+      50% { transform: skewY(-5deg) scaleX(0.93); }
+    }
+    .waving-kurd-flag {
+      animation: flagFlutter 1.3s infinite ease-in-out;
+      transform-origin: left center;
+    }
+
+    /* کانڤاسی 3D */
+    #gameCanvasContainer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      z-index: 1;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* باجی تاکتیکی سەر قەڵاکان */
+    .tower-hud-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      z-index: 20;
+      transition: transform 0.06s linear;
+    }
+
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #090b10; }
+    ::-webkit-scrollbar-thumb { background: #92400e; border-radius: 4px; }
+  </style>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#090b0f"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"><style>#levelGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%;max-width:760px;margin:12px auto 24px}.level-card{padding:12px 5px;background:#151923;border:1px solid #62513a;border-radius:10px;font-size:12px;color:#e6d4ac}.level-card.open{border-color:#d99a31;background:#4b3415}.level-card.won{border-color:#458b68;color:#8ee3b0}.level-card.locked{opacity:.55}.landmark-photo{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.landmark-link{position:absolute;bottom:0;right:0;z-index:2;background:#000c;padding:6px;font-size:11px;color:white}</style><style>.world-panel{width:100%;max-width:760px;background:radial-gradient(ellipse,#203d50,#090c14 75%);border:1px solid #806235;border-radius:16px;margin:8px auto;overflow:hidden}.world-head{padding:12px;color:#f1ca82;font-weight:900}.world-head small{float:left;color:#9ea9b8;font-size:10px}.world-controls{display:flex;justify-content:center;gap:6px;padding:8px;flex-wrap:wrap}.world-controls button,.world-controls select,#battleTools button{background:#161b22;color:#f0d098;border:1px solid #967044;border-radius:8px;padding:7px 12px;font-size:12px}#globe{height:280px;touch-action:none;cursor:grab}#globe canvas{height:100%;width:100%}.map-scroll{width:100%;max-width:760px;overflow:auto;max-height:72vh}.map-wrapper{min-width:650px;max-width:none;margin:0;aspect-ratio:1000/968}.map-node{position:absolute;transform:translate(-50%,-50%);border:1px solid #d0bb8c;background:#25231f;color:#fff;font-size:11px;border-radius:50%;width:23px;height:23px;z-index:2;box-shadow:0 2px 4px #0008}.map-node.open{background:#b45309;border:2px solid #fff0a0;z-index:4}.map-node.won{background:#18734a}.map-node.locked{opacity:.78}#levelGrid[hidden],#resumeBattle[hidden],.hidden{display:none!important}#battleTools{position:fixed;left:8px;top:82px;z-index:25;display:flex;flex-direction:column;gap:5px;align-items:flex-start}#miniMap{width:105px;height:105px;border:1px solid #ac8450;background:#17211c;border-radius:8px}#battleMode{font-size:10px;color:#ffdc94;background:#151515cc;padding:4px;max-width:130px}.tower-hud-tag{font-size:10px!important;padding:1px 5px!important}</style><style>
+[hidden],.hidden{display:none!important}.atlas-panel{max-width:1000px}.atlas-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:0 8px 8px}.atlas-tabs button,.atlas-footer button{border:1px solid #725938;border-radius:7px;padding:8px 3px;font-size:11px;background:#171c22;color:#edcf97}.atlas-tabs button.active{background:#7b4c16;color:#fff}.atlas-panel #atlasStage{position:relative;height:clamp(330px,57dvh,680px);overflow:hidden;background:#070e1c;direction:ltr;touch-action:none}.atlas-panel #atlasCanvas,.atlas-panel #globe,.atlas-panel #mapScroll{position:absolute;inset:0;width:100%;height:100%;max-height:none;max-width:none;touch-action:none}.atlas-panel #mapScroll{overflow:hidden;background:#151923}.atlas-panel #kurdistanMapContainer{position:absolute;min-width:0;max-width:none;width:100%;margin:0;transform-origin:0 0;aspect-ratio:1000/968;box-shadow:none;overflow:visible}.atlas-overlay{position:absolute;right:9px;top:12px;display:flex;flex-direction:column;gap:5px;z-index:25}.atlas-overlay button{width:38px;height:38px;border-radius:9px;border:1px solid #b78a48;background:#121923e8;color:#ffda8c;font-size:22px;line-height:1;box-shadow:0 3px 12px #0006}.atlas-footer{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;gap:8px;color:#f3d5a0;font-size:11px}.atlas-credit{font-size:10px;color:#9ba8b2;text-align:center;padding:6px}.map-node{touch-action:none}.map-node:focus-visible{outline:2px solid white}
+</style><link rel="stylesheet" href="world-v6.css"></head>
+<body>
+
+  <!-- ==================== ١. شاشەی سەرەتا (وێنەی ئەسڵی splash.webp بەبێ دەستکاری) ==================== -->
+  <section id="splashScreen" class="splash-container">
+    <img src="splash.webp" alt="جەنگاوەر" class="splash-img" onerror="this.style.display='none'" />
+
+    <div class="relative z-10 w-full bg-gradient-to-t from-black/95 via-black/55 to-transparent pt-16 pb-6 px-5 flex flex-col items-center gap-2.5">
+      <button onclick="openProfileGate()" class="btn-tactical-gold w-full max-w-xs sm:max-w-sm py-3.5 sm:py-4 rounded-xl text-amber-50 font-black text-base sm:text-lg tracking-wider flex items-center justify-center gap-3 cursor-pointer shadow-2xl">
+        <span>⚔️</span>
+        <span>چوونە ناو بەرەی جەنگ</span>
+      </button>
+      <div class="flex items-center gap-4 text-[11px] sm:text-xs text-stone-300 font-semibold">
+        <span>ستراتیژی سەربازی 3D</span>
+        <span>•</span>
+        <button onclick="toggleAudio()" id="splashAudioBtn" class="text-amber-400 underline cursor-pointer">دەنگی جەنگ: چالاکە 🔊</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== ٢. ناوەندی سەرکردایەتی (نەخشەی کوردستان، چەکخانە، ئۆنلاین) ==================== -->
+  <section id="mainHub" class="hidden fixed inset-0 z-40 flex flex-col w-full h-[100dvh] bg-[#090b0f] overflow-hidden">
+    <!-- شریتی سەرەوەی فەرماندەیی (Tactical Top HUD) -->
+    <header class="shrink-0 bg-[#11141c] border-b border-stone-800 px-3 py-2 flex items-center justify-between gap-2 z-30">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-lg bg-stone-900 border border-amber-600/60 flex items-center justify-center text-base sm:text-lg shadow-inner">
+          ☀️
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-1.5">
+            <span class="font-black text-xs sm:text-sm text-stone-100 truncate"><span id="profileName">فەرماندەی جەنگاوەر</span></span>
+            <span id="hudRankBadge" class="text-[10px] px-2 py-0.5 rounded bg-amber-950/90 border border-amber-600/50 text-amber-300 font-bold shrink-0">سەرباز</span>
+          </div>
+          <div class="text-[10px] sm:text-xs text-stone-400">
+            ڕزگارکراو: <strong id="hudConqueredText" class="text-emerald-400">0/50</strong> • خاڵ: <strong id="hudPointsText" class="text-stone-200">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 bg-stone-900 border border-stone-700 px-2.5 py-1 rounded-lg">
+          <span class="text-xs">🪙</span>
+          <span id="hudGoldText" class="font-black text-amber-400 text-xs sm:text-sm">500</span>
+        </div>
+        <div class="flex items-center gap-1.5 bg-stone-900 border border-stone-700 px-2.5 py-1 rounded-lg">
+          <span class="text-xs">💎</span>
+          <span id="hudGemsText" class="font-black text-cyan-400 text-xs sm:text-sm">25</span>
+        </div>
+        <button onclick="switchHubView('profile')" class="p-2 rounded-lg bg-stone-900 border border-stone-700" aria-label="ئەکاونت">👤</button><button onclick="toggleAudio()" id="hubAudioBtn" class="p-1.5 sm:p-2 rounded-lg bg-stone-900 border border-stone-700 text-xs sm:text-sm cursor-pointer">🔊</button>
+      </div>
+    </header>
+
+    <!-- ناوەڕۆکی سەرەکی -->
+    <main class="flex-1 relative overflow-y-auto overflow-x-hidden">
+
+      <!-- تاب ١: نەخشەی کوردستانی گەورە (map.webp بەبێ دەستکاری) -->
+      <button id="resumeBattle" hidden onclick="resumeFromHub()" class="bg-amber-700 text-white p-3 font-bold">گەڕانەوە بۆ شەڕ ▶</button><div id="viewMap" class="min-h-full w-full flex flex-col items-center justify-center p-2 sm:p-4 bg-[radial-gradient(circle_at_center,#171b24_0%,#07080b_100%)]">
+        <div class="w-full max-w-3xl flex items-center justify-between mb-2 px-1">
+          <span class="text-xs sm:text-sm font-black text-amber-400 tracking-wide">🗺️ ئۆپەراسیۆنەکانی جیهان</span>
+          <span class="text-[10px] sm:text-xs text-stone-300 bg-stone-900 px-2.5 py-1 rounded border border-stone-700">شارێک هەڵبژێرە بۆ ئازادکردن</span>
+        </div>
+
+        <div class="world-panel atlas-panel" dir="rtl"><div class="world-head">نەخشەی جیهان <small id="campaignTitle">جیهان</small></div>
+<div class="atlas-tabs"><button id="atlasTab" onclick="atlasMode('atlas')">نەخشەی ساتەلایت</button><button id="globeTab" onclick="atlasMode('globe')">گۆی زەوی 3D</button><button id="artTab" onclick="atlasMode('art')">نەخشەی ئەسڵی</button></div>
+<div id="atlasStage"><canvas id="atlasCanvas" aria-label="نەخشەی جوگرافیایی جیهان"></canvas><div id="globe" hidden aria-label="گۆی زەوی"></div><div id="mapScroll" class="map-scroll" hidden><div class="map-wrapper" id="kurdistanMapContainer"><img src="map.webp" alt="نەخشەی ئەسڵی کوردستان" class="map-img"/><div id="mapPinsOverlay" class="absolute inset-0"></div></div></div>
+<div class="atlas-overlay"><button onclick="atlasZoom(1)" aria-label="زووم ئین">+</button><button onclick="atlasZoom(-1)" aria-label="زووم ئاوت">−</button><button onclick="selectCampaign('KURD')" aria-label="کوردستان">☀</button><button onclick="resetAtlas()" aria-label="نەخشەی جیهان">⌂</button></div></div>
+<div class="atlas-footer"><span id="atlasStatus">بە دوو پەنجە زووم بکە</span><button onclick="selectCampaign('KURD')">☀ کوردستان</button></div><div class="world-controls"><select id="countrySelect" onchange="showLockedCountry(this.value)"><option value="">وڵاتانی جیهان</option></select></div><div id="catalogStatus" class="catalog-status">کاتالۆگی ناوخۆیی شارەکان • <button onclick="loadExtendedCities(true)">زیادکردنی شارەکانی جیهان</button></div><div id="worldLocked" style="text-align:center;color:#e0b66d;font-size:12px;padding:5px"></div><div class="atlas-credit">NASA Blue Marble · Natural Earth | نەخشەی قۆناغەکان خەیاڵییە</div></div><h2 class="text-amber-400 font-bold mt-4"><span id="levelTitle">قۆناغەکان</span></h2><button class="text-xs text-amber-300 p-2" onclick="document.getElementById('levelGrid').hidden=!document.getElementById('levelGrid').hidden">لیستی شارەکان (یارمەتیدەر)</button><div id="levelGrid" hidden></div>
+      </div>
+
+      <!-- تاب ٢: چەکخانە و فرۆشگا + بارکردنی مۆدێلی 3D (.glb) -->
+      <div id="viewShop" class="hidden p-3 sm:p-5 max-w-5xl mx-auto space-y-4">
+        <!-- بەشی بارکردنی مۆدێلی 3Dی واقعی (.glb) لە Meshy / Tripo3D -->
+        <div class="bg-[#12151e] border border-amber-600/40 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div>
+            <h3 class="text-xs sm:text-sm font-black text-amber-400">📦 بارکردنی مۆدێلی 3Dی ڕاستەقینە (.glb)</h3>
+            <p class="text-[11px] text-stone-400 mt-0.5">دەتوانیت فایلی 3Dی جەنگاوەر یان قەڵا کە بە AI (وەک Meshy یان Tripo3D) دروستت کردووە لێرە باربکەیتە ناو یارییەکە.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <label class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-amber-500/50 text-amber-200 text-xs font-bold cursor-pointer">
+              <span>بارکردنی کارەکتەر (.glb)</span>
+              <input type="file" accept=".glb,.gltf" class="hidden" onchange="handleGlbUpload(event, 'soldier')" />
+            </label>
+            <label class="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-cyan-500/50 text-cyan-200 text-xs font-bold cursor-pointer">
+              <span>بارکردنی قەڵا (.glb)</span>
+              <input type="file" accept=".glb,.gltf" class="hidden" onchange="handleGlbUpload(event, 'tower')" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- زانیاری پۆشاک و چەک و دوژمن -->
+          <div class="lg:col-span-4 bg-[#12151e] border border-stone-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+            <div>
+              <h2 class="font-black text-stone-100 text-sm sm:text-base border-b border-stone-800 pb-2">تەجهیزاتی سەربازی چالاک</h2>
+              <p class="text-[11px] text-stone-400 mt-1.5 leading-relaxed">هەر پۆشاکێک هەڵبژێریت، شێواز و زرێپۆشی هێزی دوژمنیش لە بەرەی جەنگدا دەگۆڕێت.</p>
+            </div>
+
+            <div class="bg-stone-950/90 rounded-lg p-3 text-xs space-y-2.5 border border-stone-800">
+              <div class="flex justify-between items-center">
+                <span class="text-stone-400">پۆشاکی هێزەکانت:</span>
+                <span id="shopActiveOutfit" class="text-amber-400 font-bold">پێشمەرگەی شاخاوی</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-stone-400">هێزی دوژمنی بەرامبەر:</span>
+                <span id="shopActiveEnemy" class="text-rose-400 font-bold">سوپای داگیرکەری تۆخ</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-stone-400">چەکی سەرەکی:</span>
+                <span id="shopActiveWeapon" class="text-stone-200 font-bold">تفەنگی بڕنەو (Kar98k)</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-stone-400">قەڵا و سەنگەر:</span>
+                <span id="shopActiveHouse" class="text-cyan-400 font-bold">قەڵای بەردینی پۆڵایین</span>
+              </div>
+              <div class="flex justify-between items-center pt-1 border-t border-stone-800">
+                <span class="text-stone-400">مۆدێلی 3Dی بارکراو:</span>
+                <span id="customGlbStatus" class="text-emerald-400 font-bold">مۆدێلی سەربازی ناوخۆیی</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- لیستەکانی فرۆشگا -->
+          <div class="lg:col-span-8 bg-[#12151e] border border-stone-800 rounded-xl p-3 sm:p-4">
+            <div class="grid grid-cols-3 gap-2 mb-4 pb-3 border-b border-stone-800">
+              <button onclick="setShopTab('outfits')" id="tabBtnOutfits" class="py-2.5 rounded-lg font-bold text-xs sm:text-sm bg-amber-700 text-white cursor-pointer">🧥 پۆشاک و زرێ</button>
+              <button onclick="setShopTab('weapons')" id="tabBtnWeapons" class="py-2.5 rounded-lg font-bold text-xs sm:text-sm bg-stone-900 text-stone-400 cursor-pointer">🔫 چەکخانە</button>
+              <button onclick="setShopTab('houses')" id="tabBtnHouses" class="py-2.5 rounded-lg font-bold text-xs sm:text-sm bg-stone-900 text-stone-400 cursor-pointer">🏰 سەنگەر و قەڵا</button>
+            </div>
+            <div id="shopGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- تاب ٣: بەرەی ڕاهێنان و ئاماری جیهانی -->
+      <div id="viewOnline" class="hidden p-3 sm:p-5 max-w-4xl mx-auto space-y-4">
+        <div class="bg-[#12151e] border border-amber-600/40 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="text-center sm:text-right">
+            <div class="inline-flex items-center gap-2 text-xs text-emerald-400 font-bold mb-1">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span>دۆخی ڕاهێنانی ناوخۆیی</span>
+            </div>
+            <h2 class="text-base sm:text-lg font-black text-stone-100">١ بەرامبەر ١ لەگەڵ کۆمپیوتەر</h2>
+            <p class="text-xs text-stone-400 mt-1">ڕکابەری هەڕەمەکی: ئاسان، مامناوەند یان بەهێز • ٢٠ خانوو. ئۆنلاین نییە.</p>
+          </div>
+          <button onclick="startMatchmaking()" class="btn-tactical-gold px-6 py-3.5 rounded-xl text-white font-black text-xs sm:text-sm whitespace-nowrap cursor-pointer">
+            ⚔️ چوونە ناو شەڕی 1v1
+          </button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 text-center text-xs">
+          <div class="bg-[#12151e] border border-stone-800 p-2 rounded-lg">
+            <div class="font-bold text-stone-300">سەرباز</div>
+            <div class="text-[10px] text-stone-500">0 - 499</div>
+          </div>
+          <div class="bg-[#12151e] border border-stone-800 p-2 rounded-lg">
+            <div class="font-bold text-cyan-400">ئەفسەر</div>
+            <div class="text-[10px] text-stone-500">500 - 1499</div>
+          </div>
+          <div class="bg-[#12151e] border border-stone-800 p-2 rounded-lg">
+            <div class="font-bold text-amber-400">فەرماندە</div>
+            <div class="text-[10px] text-stone-500">1500 - 2999</div>
+          </div>
+          <div class="bg-[#12151e] border border-amber-600/40 p-2 rounded-lg">
+            <div class="font-bold text-rose-400">ژەنەڕاڵ</div>
+            <div class="text-[10px] text-stone-500">+3000</div>
+          </div>
+        </div>
+
+        <div class="bg-[#12151e] border border-stone-800 rounded-xl overflow-hidden">
+          <div class="px-4 py-3 bg-stone-900 border-b border-stone-800 flex items-center justify-between">
+            <h3 class="font-black text-amber-400 text-xs sm:text-sm">🏆 ئاماری یاریزان</h3>
+            <span class="text-[11px] text-stone-400">نوێکراوە</span>
+          </div>
+          <div id="leaderboardContainer" class="divide-y divide-stone-800/80"></div>
+        </div>
+      </div>
+    <section id="viewProfile" class="hidden v7-page"></section><section id="viewSettings" class="hidden v7-page"></section>
+    </main>
+
+    <!-- شریتی خوارەوەی گواستنەوە -->
+    <nav class="shrink-0 bg-[#11141c] border-t border-stone-800 grid grid-cols-3 p-2 gap-2 z-30">
+      <button onclick="switchHubView('map')" id="navMapBtn" class="py-2.5 rounded-lg font-bold text-xs sm:text-sm bg-amber-700 text-white flex items-center justify-center gap-1.5 cursor-pointer">
+        <span>🗺️</span>
+        <span>نەخشە</span>
+      </button>
+      <button onclick="switchHubView('shop')" id="navShopBtn" class="py-2.5 rounded-lg font-bold text-xs sm:text-sm bg-stone-900 text-stone-400 flex items-center justify-center gap-1.5 cursor-pointer">
+        <span>🔫</span>
+        <span>فرۆشگا</span>
+      </button>
+      <button onclick="switchHubView('online')" id="navOnlineBtn" class="py-2.5 rounded-lg font-bold text-xs sm:text-sm bg-stone-900 text-stone-400 flex items-center justify-center gap-1.5 cursor-pointer">
+        <span>🏆</span>
+        <span>١v١</span>
+      </button>
+      <button id="navProfileBtn" onclick="switchHubView('profile')">♙<span>پڕۆفایل</span></button><button id="navSettingsBtn" onclick="switchHubView('settings')">⚙<span>ڕێکخستن</span></button>
+    </nav>
+  </section>
+
+  <!-- ==================== پەنجەرەی زانیاری شار و شوێنەوارە واقعیەکەی ==================== -->
+  <div id="cityModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#12151e] border border-amber-600/60 rounded-2xl max-w-md w-full overflow-hidden shadow-2xl flex flex-col">
+      <div id="modalLandmarkArt" class="w-full h-44 bg-stone-950 relative border-b border-stone-800"></div>
+
+      <div class="p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="modalCityName" class="text-lg sm:text-xl font-black text-amber-400">هەولێر</h2>
+              <span id="modalCityBadge" class="text-[11px] px-2 py-0.5 rounded bg-stone-800 text-amber-300 border border-stone-700">ئۆپەراسیۆنی 1</span>
+            </div>
+            <p id="modalCityLandmarkTitle" class="text-xs text-stone-300 font-bold mt-0.5">قەڵای هەولێر و منارەی چۆلی</p>
+          </div>
+          <div id="modalConqueredFlag" class="hidden"></div>
+        </div>
+
+        <p id="modalCityDesc" class="text-xs text-stone-300 leading-relaxed bg-stone-900/90 p-3 rounded-lg border border-stone-800"></p>
+
+        <div class="flex items-center justify-between text-xs bg-stone-950 px-3 py-2 rounded-lg border border-stone-800">
+          <span>هێزی دوژمن: <strong id="modalDifficulty" class="text-rose-400">ئاسایی</strong></span>
+          <span>پاداشت: <strong id="modalReward" class="text-amber-400">+150 🪙</strong></span>
+        </div>
+
+        <div class="flex gap-2.5 pt-1">
+          <button onclick="closeCityModal()" class="flex-1 py-3 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs sm:text-sm cursor-pointer">
+            پاشگەزبوونەوە
+          </button>
+          <button onclick="launch3DBattle(false)" class="flex-[2] py-3 rounded-lg btn-tactical-gold text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer">
+            <span>⚔️</span>
+            <span>هێرشکردن</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- پەنجەرەی گەڕان بەدوای ڕکابەری ئۆنلاین -->
+  <div id="matchmakingModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#12151e] border border-amber-500/60 rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-14 h-14 mx-auto rounded-full border-4 border-amber-500 border-t-transparent animate-spin"></div>
+      <h3 class="text-base font-black text-amber-400">پەیوەندیکردن بە بەرەی ئۆنلاین...</h3>
+      <p id="matchmakingStatus" class="text-xs text-stone-300">گەڕان بەدوای فەرماندەیەکی هاوئاست...</p>
+    </div>
+  </div>
+
+  <!-- ==================== ٣. گۆڕەپانی جەنگی 3Dی تاریک و ڕاستەقینە ==================== -->
+  <section id="battleScreen" class="hidden fixed inset-0 z-40 w-full h-[100dvh] overflow-hidden bg-[#07080b]">
+    <div id="gameCanvasContainer"></div><div id="battleTools"><canvas id="miniMap" width="150" height="150"></canvas><div id="battleMode"></div><button onclick="zoomBattle(-1)">+</button><button onclick="zoomBattle(1)">−</button><button onclick="resetBattleViewV7()">نەخشەی تەواو</button><button onclick="pauseBattle()" id="pauseBtn">⏸</button></div>
+    <div id="battleStatusV7" role="status"></div>
+    <div id="towerBadgesContainer" class="fixed inset-0 pointer-events-none z-20 overflow-hidden"></div>
+
+    <!-- شریتی سەرەوەی جەنگ -->
+    <div class="fixed top-0 inset-x-0 z-30 p-2.5 sm:p-3 flex items-center justify-between gap-2 pointer-events-none">
+      <button onclick="pauseToHub()" class="pointer-events-auto bg-stone-950/90 border border-stone-700 text-stone-200 px-3 py-2 rounded-lg text-xs font-bold shadow-lg flex items-center gap-1 cursor-pointer">
+        <span>🗺️</span>
+        <span>نەخشە</span>
+      </button>
+
+      <div class="flex-1 max-w-md bg-stone-950/90 border border-stone-700 rounded-xl px-3 py-1.5 shadow-xl">
+        <div class="flex items-center justify-between text-[10px] sm:text-xs font-bold mb-1">
+          <span class="text-amber-400"><span id="battleNation">☀️</span> (<span id="hudPlayerTowers">1</span>)</span>
+          <span id="hudBattleCityTitle" class="text-stone-200 truncate mx-1">هەولێر - قۆناغی 1</span>
+          <span class="text-rose-500">دوژمن (<span id="hudEnemyTowers">1</span>) ⚔️</span>
+        </div>
+        <div class="w-full h-2.5 bg-stone-900 rounded-full overflow-hidden flex border border-stone-700">
+          <div id="barPlayerDom" class="bg-gradient-to-l from-amber-500 to-emerald-600 h-full transition-all duration-300" style="width: 40%"></div>
+          <div id="barNeutralDom" class="bg-stone-600 h-full transition-all duration-300" style="width: 30%"></div>
+          <div id="barEnemyDom" class="bg-gradient-to-r from-rose-700 to-red-900 h-full transition-all duration-300" style="width: 30%"></div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button onclick="useArtilleryStrike()" id="btnArtillery" class="bg-gradient-to-b from-red-800 to-red-950 border border-amber-500/60 text-amber-100 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-black shadow-lg flex items-center gap-1 cursor-pointer">
+          <span>💥</span>
+          <span id="artilleryLabel">تۆپباران</span>
+        </button>
+        <button onclick="toggleAudio()" id="battleAudioBtn" class="bg-stone-950/90 border border-stone-700 text-stone-200 p-2 rounded-lg text-xs shadow-lg cursor-pointer">🔊</button>
+      </div>
+    </div>
+
+    <div class="fixed bottom-3 inset-x-0 z-30 flex justify-center pointer-events-none px-3">
+      <div class="bg-stone-950/90 border border-stone-700 text-stone-300 text-[11px] sm:text-xs px-4 py-1.5 rounded-full shadow-lg text-center">
+        پەنجە یان ماوس لە قەڵاکانی خۆتەوە ڕابکێشە بۆ قەڵاکانی دوژمن • بە دوو پەنجە زووم بکە
+      </div>
+    </div>
+
+    <!-- پەنجەرەی کۆتایی جەنگ -->
+    <div id="endBattleModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-[#12151e] border border-amber-500/60 rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+        <div id="endIcon" class="text-5xl">☀️</div>
+        <h2 id="endTitle" class="text-xl font-black text-amber-400">شارەکە ئازاد کرا!</h2>
+        <p id="endSubtitle" class="text-xs text-stone-300 leading-relaxed"></p>
+
+        <div class="bg-stone-900 rounded-xl p-3 flex justify-around border border-stone-800">
+          <div>
+            <span class="text-[11px] text-stone-400 block">دەستکەوت</span>
+            <span id="endGold" class="font-black text-amber-400 text-base">+150 🪙</span>
+          </div>
+          <div>
+            <span class="text-[11px] text-stone-400 block">خاڵی پلەبەندی</span>
+            <span id="endPoints" class="font-black text-emerald-400 text-base">+130 ⭐</span>
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button onclick="exitToMap()" class="flex-1 py-3 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs sm:text-sm cursor-pointer">
+            نەخشەی جیهان
+          </button>
+          <button onclick="playNextLevel()" id="btnNextLevel" class="flex-1 py-3 rounded-lg btn-tactical-gold text-white font-black text-xs sm:text-sm cursor-pointer">
+            ئۆپەراسیۆنی داهاتوو ⬅️
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="toastMessage" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-stone-950/95 border border-amber-500/70 text-amber-200 px-4 py-2 rounded-lg shadow-2xl text-xs font-bold whitespace-nowrap"></div>
+
+  <script>
+    // =========================================================================
+    // ١. داتای ١٦ شارەکەی کوردستان لەسەر نەخشە ئەسڵییەکە (map.webp)
+    // =========================================================================
+    let CITIES_DATA = [{"id": "city-afrin-syria-37", "level": 1, "name": "عەفرین", "landmarkTitle": "باخە زەیتوونەکان", "photoQuery": "Afrin Syria", "desc": "شوێنەواری باخە زەیتوونەکان — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 150, "difficulty": "ئاسان", "terrainTint": 3683373, "left": 14, "top": 37, "lat": 36.512, "lon": 36.87}, {"id": "city-kobanî-38", "level": 2, "name": "کۆبانی", "landmarkTitle": "شاری کۆبانی", "photoQuery": "Kobanî", "desc": "شوێنەواری شاری کۆبانی — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 172, "difficulty": "ئاسان", "terrainTint": 2897213, "left": 24, "top": 39, "lat": 36.89, "lon": 38.35}, {"id": "city-göbekli-tepe-36", "level": 3, "name": "ئورفە", "landmarkTitle": "گۆبەکلی تەپە", "photoQuery": "Göbekli Tepe", "desc": "شوێنەواری گۆبەکلی تەپە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 194, "difficulty": "ئاسان", "terrainTint": 3094059, "left": 25, "top": 33, "lat": 37.16, "lon": 38.79}, {"id": "city-diyarbakır-fortress-24", "level": 4, "name": "ئامەد", "landmarkTitle": "شورەی ئامەد", "photoQuery": "Diyarbakır Fortress", "desc": "شوێنەواری شورەی ئامەد — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 216, "difficulty": "ئاسان", "terrainTint": 4010792, "left": 33, "top": 28, "lat": 37.91, "lon": 40.23}, {"id": "city-hasankeyf-29", "level": 5, "name": "باتمان", "landmarkTitle": "حەسەنکەیف", "photoQuery": "Hasankeyf", "desc": "شوێنەواری حەسەنکەیف — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 238, "difficulty": "ئاسان", "terrainTint": 4010792, "left": 39, "top": 28, "lat": 37.88, "lon": 41.13}, {"id": "city-mardin-26", "level": 6, "name": "ماردین", "landmarkTitle": "شاری کۆنی ماردین", "photoQuery": "Mardin", "desc": "شوێنەواری شاری کۆنی ماردین — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 260, "difficulty": "ئاسان", "terrainTint": 3094059, "left": 35, "top": 33, "lat": 37.31, "lon": 40.73}, {"id": "city-khabur-river-40", "level": 7, "name": "حەسەکە", "landmarkTitle": "ڕووباری خابوور", "photoQuery": "Khabur River", "desc": "شوێنەواری ڕووباری خابوور — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 282, "difficulty": "ئاسان", "terrainTint": 3880236, "left": 35, "top": 39, "lat": 36.5, "lon": 40.75}, {"id": "city-qamishli-39", "level": 8, "name": "قامیشلۆ", "landmarkTitle": "شاری قامیشلۆ", "photoQuery": "Qamishli", "desc": "شوێنەواری شاری قامیشلۆ — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 304, "difficulty": "ئاسان", "terrainTint": 4010792, "left": 39, "top": 36, "lat": 37.05, "lon": 41.22}, {"id": "city-al-malikiyah-41", "level": 9, "name": "دەریک", "landmarkTitle": "میراتی دەریک", "photoQuery": "Al-Malikiyah", "desc": "شوێنەواری میراتی دەریک — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 326, "difficulty": "ئاسان", "terrainTint": 3094059, "left": 43, "top": 37, "lat": 37.17, "lon": 42.14}, {"id": "city-cizre-28", "level": 10, "name": "جزیرە", "landmarkTitle": "میراتی جزیرە", "photoQuery": "Cizre", "desc": "شوێنەواری میراتی جزیرە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 348, "difficulty": "ئاسان", "terrainTint": 2897213, "left": 43, "top": 34, "lat": 37.33, "lon": 42.19}, {"id": "city-mount-judi-27", "level": 11, "name": "شەڕناخ", "landmarkTitle": "چیای جوودی", "photoQuery": "Mount Judi", "desc": "شوێنەواری چیای جوودی — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 370, "difficulty": "مامناوەند", "terrainTint": 3683373, "left": 47, "top": 33, "lat": 37.52, "lon": 42.46}, {"id": "city-siirt-30", "level": 12, "name": "سێرت", "landmarkTitle": "میراتی سێرت", "photoQuery": "Siirt", "desc": "شوێنەواری میراتی سێرت — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 392, "difficulty": "مامناوەند", "terrainTint": 3880236, "left": 43, "top": 31, "lat": 37.93, "lon": 41.94}, {"id": "city-bitlis-31", "level": 13, "name": "بەدلیس", "landmarkTitle": "قەڵای بەدلیس", "photoQuery": "Bitlis", "desc": "شوێنەواری قەڵای بەدلیس — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 414, "difficulty": "مامناوەند", "terrainTint": 3094059, "left": 46, "top": 26, "lat": 38.4, "lon": 42.11}, {"id": "city-muş-32", "level": 14, "name": "موش", "landmarkTitle": "دەشتی موش", "photoQuery": "Muş", "desc": "شوێنەواری دەشتی موش — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 436, "difficulty": "مامناوەند", "terrainTint": 3683373, "left": 43, "top": 21, "lat": 38.74, "lon": 41.51}, {"id": "city-çifte-minareli-medrese-erzurum-33", "level": 15, "name": "ئەرزڕوم", "landmarkTitle": "مەدرەسەی دوو منارە", "photoQuery": "Çifte Minareli Medrese Erzurum", "desc": "شوێنەواری مەدرەسەی دوو منارە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 458, "difficulty": "مامناوەند", "terrainTint": 2897213, "left": 44, "top": 13, "lat": 39.91, "lon": 41.28}, {"id": "city-castle-of-kars-34", "level": 16, "name": "قەرس", "landmarkTitle": "قەڵای قەرس", "photoQuery": "Castle of Kars", "desc": "شوێنەواری قەڵای قەرس — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 480, "difficulty": "مامناوەند", "terrainTint": 4010792, "left": 52, "top": 11, "lat": 40.6, "lon": 43.1}, {"id": "city-mount-ararat-35", "level": 17, "name": "ئاگری", "landmarkTitle": "چیای ئارارات", "photoQuery": "Mount Ararat", "desc": "شوێنەواری چیای ئارارات — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 502, "difficulty": "مامناوەند", "terrainTint": 3880236, "left": 52, "top": 17, "lat": 39.72, "lon": 43.05}, {"id": "city-van-castle-25", "level": 18, "name": "وان", "landmarkTitle": "قەڵای وان", "photoQuery": "Van Castle", "desc": "شوێنەواری قەڵای وان — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 524, "difficulty": "مامناوەند", "terrainTint": 3880236, "left": 53, "top": 28, "lat": 38.5, "lon": 43.4}, {"id": "city-delal-bridge-10", "level": 19, "name": "زاخۆ", "landmarkTitle": "پردی دەلال", "photoQuery": "Delal Bridge", "desc": "شوێنەواری پردی دەلال — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 546, "difficulty": "مامناوەند", "terrainTint": 3880236, "left": 47, "top": 36, "lat": 37.15, "lon": 42.68}, {"id": "city-semel-iraq-23", "level": 20, "name": "سێمێل", "landmarkTitle": "میراتی ناوچەکە", "photoQuery": "Semel Iraq", "desc": "شوێنەواری میراتی ناوچەکە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 568, "difficulty": "مامناوەند", "terrainTint": 2897213, "left": 48, "top": 37, "lat": 36.86, "lon": 42.85}, {"id": "city-duhok-dam-2", "level": 21, "name": "دهۆک", "landmarkTitle": "بەنداوی دهۆک", "photoQuery": "Duhok Dam", "desc": "شوێنەواری بەنداوی دهۆک — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 590, "difficulty": "سەخت", "terrainTint": 3683373, "left": 50, "top": 37, "lat": 36.86, "lon": 42.99}, {"id": "city-amadiya-11", "level": 22, "name": "ئامێدی", "landmarkTitle": "دەروازەی ئامێدی", "photoQuery": "Amadiya", "desc": "شوێنەواری دەروازەی ئامێدی — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 612, "difficulty": "سەخت", "terrainTint": 3094059, "left": 50, "top": 35, "lat": 37.09, "lon": 43.49}, {"id": "city-akre-12", "level": 23, "name": "ئاکرێ", "landmarkTitle": "شاری کۆن", "photoQuery": "Akre", "desc": "شوێنەواری شاری کۆن — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 634, "difficulty": "سەخت", "terrainTint": 3683373, "left": 52, "top": 38, "lat": 36.74, "lon": 43.89}, {"id": "city-barzan-iraq-13", "level": 24, "name": "بارزان", "landmarkTitle": "سروشتی بارزان", "photoQuery": "Barzan Iraq", "desc": "شوێنەواری سروشتی بارزان — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 656, "difficulty": "سەخت", "terrainTint": 2897213, "left": 54, "top": 36, "lat": 36.94, "lon": 44.04}, {"id": "city-gali-ali-beg-waterfall-8", "level": 25, "name": "سۆران", "landmarkTitle": "گەلی عەلی بەگ", "photoQuery": "Gali Ali Beg Waterfall", "desc": "شوێنەواری گەلی عەلی بەگ — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 678, "difficulty": "سەخت", "terrainTint": 2897213, "left": 55, "top": 40, "lat": 36.65, "lon": 44.54}, {"id": "city-rawanduz-9", "level": 26, "name": "ڕەواندز", "landmarkTitle": "دۆڵی ڕەواندز", "photoQuery": "Rawanduz", "desc": "شوێنەواری دۆڵی ڕەواندز — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 700, "difficulty": "سەخت", "terrainTint": 4010792, "left": 56, "top": 41, "lat": 36.61, "lon": 44.53}, {"id": "city-shaqlawa-7", "level": 27, "name": "شەقڵاوە", "landmarkTitle": "چیای سەفین", "photoQuery": "Shaqlawa", "desc": "شوێنەواری چیای سەفین — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 722, "difficulty": "سەخت", "terrainTint": 3683373, "left": 53, "top": 43, "lat": 36.4, "lon": 44.32}, {"id": "city-citadel-of-erbil-0", "level": 28, "name": "هەولێر", "landmarkTitle": "قەڵای هەولێر", "photoQuery": "Citadel of Erbil", "desc": "شوێنەواری قەڵای هەولێر — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 744, "difficulty": "سەخت", "terrainTint": 3880236, "left": 51, "top": 45, "lat": 36.19, "lon": 44.01}, {"id": "city-koy-sanjaq-6", "level": 29, "name": "کۆیە", "landmarkTitle": "قشڵەی کۆیە", "photoQuery": "Koy Sanjaq", "desc": "شوێنەواری قشڵەی کۆیە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 766, "difficulty": "سەخت", "terrainTint": 3094059, "left": 55, "top": 46, "lat": 36.08, "lon": 44.63}, {"id": "city-tell-shemshara-4", "level": 30, "name": "ڕانیە", "landmarkTitle": "گەردی شمشارە", "photoQuery": "Tell Shemshara", "desc": "شوێنەواری گەردی شمشارە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 788, "difficulty": "سەخت", "terrainTint": 4010792, "left": 56, "top": 43, "lat": 36.25, "lon": 44.88}, {"id": "city-qandil-mountains-5", "level": 31, "name": "قەڵادزێ", "landmarkTitle": "چیای قەندیل", "photoQuery": "Qandil Mountains", "desc": "شوێنەواری چیای قەندیل — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 810, "difficulty": "زۆر سەخت", "terrainTint": 3880236, "left": 58, "top": 42, "lat": 36.18, "lon": 45.12}, {"id": "city-great-mosque-of-al-nuri-mosul-21", "level": 32, "name": "مووسڵ", "landmarkTitle": "مزگەوتی نووری", "photoQuery": "Great Mosque of al-Nuri Mosul", "desc": "شوێنەواری مزگەوتی نووری — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 832, "difficulty": "زۆر سەخت", "terrainTint": 3094059, "left": 44, "top": 42, "lat": 36.34, "lon": 43.13}, {"id": "city-sinjar-mountains-22", "level": 33, "name": "شنگال", "landmarkTitle": "چیای شنگال", "photoQuery": "Sinjar Mountains", "desc": "شوێنەواری چیای شنگال — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 854, "difficulty": "زۆر سەخت", "terrainTint": 3683373, "left": 40, "top": 41, "lat": 36.32, "lon": 41.86}, {"id": "city-kirkuk-citadel-3", "level": 34, "name": "کەرکوک", "landmarkTitle": "قەڵای کەرکوک", "photoQuery": "Kirkuk Citadel", "desc": "شوێنەواری قەڵای کەرکوک — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 876, "difficulty": "زۆر سەخت", "terrainTint": 2897213, "left": 54, "top": 51, "lat": 35.47, "lon": 44.39}, {"id": "city-chamchamal-17", "level": 35, "name": "چەمچەماڵ", "landmarkTitle": "میراتی ناوچەکە", "photoQuery": "Chamchamal", "desc": "شوێنەواری میراتی ناوچەکە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 898, "difficulty": "زۆر سەخت", "terrainTint": 3683373, "left": 56, "top": 50, "lat": 35.53, "lon": 44.83}, {"id": "city-sulaymaniyah-museum-1", "level": 36, "name": "سلێمانی", "landmarkTitle": "مۆزەخانەی سلێمانی", "photoQuery": "Sulaymaniyah Museum", "desc": "شوێنەواری مۆزەخانەی سلێمانی — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 920, "difficulty": "زۆر سەخت", "terrainTint": 3094059, "left": 59, "top": 48, "lat": 35.56, "lon": 45.43}, {"id": "city-penjwen-16", "level": 37, "name": "پێنجوێن", "landmarkTitle": "چیای پێنجوێن", "photoQuery": "Penjwen", "desc": "شوێنەواری چیای پێنجوێن — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 942, "difficulty": "زۆر سەخت", "terrainTint": 3094059, "left": 63, "top": 47, "lat": 35.62, "lon": 45.95}, {"id": "city-hawraman-15", "level": 38, "name": "سەیدسادق", "landmarkTitle": "چیای هەورامان", "photoQuery": "Hawraman", "desc": "شوێنەواری چیای هەورامان — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 964, "difficulty": "زۆر سەخت", "terrainTint": 3880236, "left": 61, "top": 49, "lat": 35.35, "lon": 45.87}, {"id": "city-halabja-monument-14", "level": 39, "name": "هەڵەبجە", "landmarkTitle": "یادگاری هەڵەبجە", "photoQuery": "Halabja Monument", "desc": "شوێنەواری یادگاری هەڵەبجە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 986, "difficulty": "زۆر سەخت", "terrainTint": 4010792, "left": 62, "top": 51, "lat": 35.18, "lon": 45.99}, {"id": "city-kifri-20", "level": 40, "name": "کفری", "landmarkTitle": "بازاڕی کۆن", "photoQuery": "Kifri", "desc": "شوێنەواری بازاڕی کۆن — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1008, "difficulty": "زۆر سەخت", "terrainTint": 3880236, "left": 56, "top": 55, "lat": 34.69, "lon": 44.97}, {"id": "city-sherwana-castle-18", "level": 41, "name": "کەلار", "landmarkTitle": "قەڵای شێروانە", "photoQuery": "Sherwana Castle", "desc": "شوێنەواری قەڵای شێروانە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1030, "difficulty": "ئەفسانەیی", "terrainTint": 2897213, "left": 59, "top": 57, "lat": 34.63, "lon": 45.32}, {"id": "city-khanaqin-19", "level": 42, "name": "خانەقین", "landmarkTitle": "پردی ئەڵوەن", "photoQuery": "Khanaqin", "desc": "شوێنەواری پردی ئەڵوەن — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1052, "difficulty": "ئەفسانەیی", "terrainTint": 4010792, "left": 60, "top": 60, "lat": 34.34, "lon": 45.39}, {"id": "city-lake-urmia-42", "level": 43, "name": "ورمێ", "landmarkTitle": "دەریاچەی ورمێ", "photoQuery": "Lake Urmia", "desc": "شوێنەواری دەریاچەی ورمێ — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1074, "difficulty": "ئەفسانەیی", "terrainTint": 3683373, "left": 61, "top": 34, "lat": 37.55, "lon": 45.08}, {"id": "city-mahabad-43", "level": 44, "name": "مەهاباد", "landmarkTitle": "میراتی مەهاباد", "photoQuery": "Mahabad", "desc": "شوێنەواری میراتی مەهاباد — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1096, "difficulty": "ئەفسانەیی", "terrainTint": 2897213, "left": 64, "top": 43, "lat": 36.76, "lon": 45.72}, {"id": "city-ziwiye-hoard-44", "level": 45, "name": "سەقز", "landmarkTitle": "زیویە", "photoQuery": "Ziwiye hoard", "desc": "شوێنەواری زیویە — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1118, "difficulty": "ئەفسانەیی", "terrainTint": 4010792, "left": 66, "top": 46, "lat": 36.25, "lon": 46.27}, {"id": "city-lake-zarivar-46", "level": 46, "name": "مەریوان", "landmarkTitle": "دەریاچەی زریبار", "photoQuery": "Lake Zarivar", "desc": "شوێنەواری دەریاچەی زریبار — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1140, "difficulty": "ئەفسانەیی", "terrainTint": 3094059, "left": 65, "top": 49, "lat": 35.52, "lon": 46.18}, {"id": "city-asef-vaziri-mansion-45", "level": 47, "name": "سنە", "landmarkTitle": "عەمارەتی ئاسەف", "photoQuery": "Asef Vaziri Mansion", "desc": "شوێنەواری عەمارەتی ئاسەف — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1162, "difficulty": "ئەفسانەیی", "terrainTint": 3880236, "left": 70, "top": 49, "lat": 35.31, "lon": 46.99}, {"id": "city-taq-e-bostan-47", "level": 48, "name": "کرماشان", "landmarkTitle": "تاقوەسان", "photoQuery": "Taq-e Bostan", "desc": "شوێنەواری تاقوەسان — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1184, "difficulty": "ئەفسانەیی", "terrainTint": 3683373, "left": 67, "top": 57, "lat": 34.31, "lon": 47.07}, {"id": "city-vali-castle-ilam-48", "level": 49, "name": "ئیلام", "landmarkTitle": "قەڵای والی", "photoQuery": "Vali Castle Ilam", "desc": "شوێنەواری قەڵای والی — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1206, "difficulty": "ئەفسانەیی", "terrainTint": 2897213, "left": 66, "top": 68, "lat": 33.64, "lon": 46.42}, {"id": "city-falak-ol-aflak-castle-49", "level": 50, "name": "خوڕەماوا", "landmarkTitle": "قەڵای فەلەکولئەفلاک", "photoQuery": "Falak-ol-Aflak Castle", "desc": "شوێنەواری قەڵای فەلەکولئەفلاک — قۆناغێکی خەیاڵی لە یارییەکەدا.", "reward": 1228, "difficulty": "ئەفسانەیی", "terrainTint": 4010792, "left": 76, "top": 65, "lat": 33.49, "lon": 48.35}];
+    const KURD_CITIES = CITIES_DATA;
+
+    // =========================================================================
+    // ٢. داتای فرۆشگا و چەکخانە (بە ڕەنگ و شێوازی سەربازی واقعی و تاریک)
+    // =========================================================================
+    const SHOP_DATA = {
+      outfits: [
+        {
+          id: 'peshmerga_mountain', name: 'پێشمەرگەی شاخاوی', price: 0,
+          desc: 'شاڵ و شەپکی قاوەیی تۆخ، هێلەکی سەربازی، و جەمەدانی ڕەسەن.',
+          playerColor: 0x4a3b2c, playerTrim: 0xb45309, turbanColor: 0x1e242b,
+          enemyName: 'سوپای داگیرکەری تۆخ', enemyColor: 0x5c1919, enemyHelmet: 0x18181b
+        },
+        {
+          id: 'kurdish_commander', name: 'پۆشاکی فەرماندەی زێڕین', price: 250,
+          desc: 'چۆغەی نەخشێنراو بە زێڕی کۆن و هێلەکی ڕەشی فەرماندەیی.',
+          playerColor: 0x292218, playerTrim: 0xd97706, turbanColor: 0x451a03,
+          enemyName: 'گاردی ئاسنینی ڕەش', enemyColor: 0x18181b, enemyHelmet: 0x7f1d1d
+        },
+        {
+          id: 'special_forces', name: 'هێزی تایبەتی دژەتیرۆر', price: 450,
+          desc: 'یونیفۆرمی تاکتیکی سەوز و خۆڵەمێشی تۆخ بۆ شەڕی شەوانە.',
+          playerColor: 0x263325, playerTrim: 0x78716c, turbanColor: 0x141a14,
+          enemyName: 'لیوای زرێپۆشی خۆڵەمێشی', enemyColor: 0x334155, enemyHelmet: 0x991b1b
+        },
+        {
+          id: 'median_iron', name: 'زرێپۆشی ئیمپراتۆریەتی ماد', price: 750,
+          desc: 'زرێی پۆڵایین و برۆنزی مێژوویی جەنگاوەرانی ماد.',
+          playerColor: 0x3b2f2f, playerTrim: 0xf59e0b, turbanColor: 0x78350f,
+          enemyName: 'لەشکری تاریکی پۆڵایین', enemyColor: 0x2b0909, enemyHelmet: 0x52525b
+        }
+      ],
+      weapons: [
+        {
+          id: 'kar98k', name: 'تفەنگی بڕنەو (Kar98k)', price: 0,
+          desc: 'تفەنگی داری گوێز و پۆڵای وردی شاخەوانان.',
+          speedMult: 1.0, powerMult: 1.0, tracerColor: 0xfbbf24
+        },
+        {
+          id: 'ak47', name: 'کڵاشینکۆف (AK-47)', price: 300,
+          desc: 'تەقەی خێرا و بێبەزەیی لە مەودای نزیک و مامناوەنددا.',
+          speedMult: 1.15, powerMult: 1.15, tracerColor: 0xf97316
+        },
+        {
+          id: 'dragunov', name: 'قەناس (زاگرۆس / دراگۆنۆڤ)', price: 550,
+          desc: 'نیشانەشکێنی قورس بە گولـلەی بڕەری زرێ.',
+          speedMult: 1.1, powerMult: 1.35, tracerColor: 0x38bdf8
+        },
+        {
+          id: 'rpg', name: 'ئاڕ پی جی (RPG-7)', price: 850,
+          desc: 'موشەکی دژەسەنگەر بۆ تێکشکاندنی خێرای قەڵاکان.',
+          speedMult: 1.22, powerMult: 1.55, tracerColor: 0xef4444
+        }
+      ],
+      houses: [
+        {
+          id: 'stone_citadel', name: 'قەڵای بەردینی پۆڵایین', price: 0,
+          desc: 'قەڵای بەردینی مێژوویی بە دیوارە ئەستوورەکانەوە.',
+          regenMult: 1.0
+        },
+        {
+          id: 'mountain_outpost', name: 'سەنگەر و قەڵای شاخاوی', price: 280,
+          desc: 'سەنگەری بەرد و دار و کیسەخۆڵی قایمکراو.',
+          regenMult: 1.2
+        },
+        {
+          id: 'concrete_fortress', name: 'بنکەی کۆنکرێتی سەربازی', price: 600,
+          desc: 'بنکەیەکی سەربازی مۆدێرن بە تاوەری چاودێری و پڕۆجێکتەر.',
+          regenMult: 1.35
+        }
+      ]
+    };
+
+    // =========================================================================
+    // ٣. دۆخی یاریزان و بارکردنی مۆدێلی 3Dی دەرەکی (.glb)
+    // =========================================================================
+    const initialSave = {
+      gold: 500,
+      gems: 25,
+      points: 100,
+      conquered: [],
+      unlockedLevel: 1,
+      ownedOutfits: ['peshmerga_mountain'],
+      ownedWeapons: ['kar98k'],
+      ownedHouses: ['stone_citadel'],
+      equippedOutfit: 'peshmerga_mountain',
+      equippedWeapon: 'kar98k',
+      equippedHouse: 'stone_citadel',
+      soundOn: true
+    };
+
+    let state; try { state = Object.assign({}, initialSave, JSON.parse(localStorage.getItem('jangawar_v4') || '{}')); } catch(e) { state = {...initialSave}; }
+    let activeCity = CITIES_DATA[0];
+    let currentShopCat = 'outfits';
+    let isOnlinePvP = false;
+
+    // مۆدێلە 3Dیە بارکراوەکان لەلایەن بەکارهێنەرەوە (.glb)
+    let customSoldierModel = null;
+    let customTowerModel = null;
+
+    function handleGlbUpload(event, type) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (!window.THREE || typeof THREE.GLTFLoader === 'undefined') {
+        notify('GLTFLoader بەردەست نییە!');
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const loader = new THREE.GLTFLoader();
+      notify('خەریکی بارکردنی مۆدێلی 3Dی ڕاستەقینەیە...');
+
+      loader.load(url, (gltf) => {
+        const model = gltf.scene;
+        // ڕێکخستنی قەبارەی مۆدێلەکە بە شێوەی ئۆتۆماتیکی
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+
+        if (type === 'soldier') {
+          const scale = 1.45 / maxDim;
+          model.scale.setScalar(scale);
+          customSoldierModel = model;
+          notify('✅ مۆدێلی 3Dی جەنگاوەر بە سەرکەوتوویی بارکرا!');
+        } else {
+          const scale = 3.2 / maxDim;
+          model.scale.setScalar(scale);
+          customTowerModel = model;
+          notify('✅ مۆدێلی 3Dی قەڵا بە سەرکەوتوویی بارکرا!');
+        }
+        document.getElementById('customGlbStatus').textContent =
+          `${customSoldierModel ? 'جەنگاوەر ✓ ' : ''}${customTowerModel ? 'قەڵا ✓' : ''}`;
+      }, undefined, () => {
+        notify('کێشە لە خوێندنەوەی فایلی .glb هەبوو.');
+      });
+    }
+
+    function persistState() {
+      try { saveWorldProfile(); } catch(e) { notify('خەزنکردن بەردەست نییە'); }
+      refreshTopHud();
+    }
+
+    // =========================================================================
+    // ٤. سیستەمی دەنگی واقعی (تەپڵی جەنگ، تەقەی تفەنگ، تەقینەوە)
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudio() {
+      if(!window.AudioContext&&!window.webkitAudioContext)return;
+      if (!audioCtx) {try{audioCtx = new (window.AudioContext || window.webkitAudioContext)();}catch{return;}}
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+    }
+
+    function playSfx(kind) {
+      if (!state.soundOn) return;
+      try {
+        ensureAudio();
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (kind === 'drum') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(110, t);
+          osc.frequency.exponentialRampToValueAtTime(34, t + 0.42);
+          gain.gain.setValueAtTime(0.5, t);
+          gain.gain.exponentialRampToValueAtTime(0.01, t + 0.45);
+          osc.start(t); osc.stop(t + 0.46);
+        } else if (kind === 'gunshot') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(320, t);
+          osc.frequency.exponentialRampToValueAtTime(55, t + 0.07);
+          gain.gain.setValueAtTime(0.09, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          osc.start(t); osc.stop(t + 0.08);
+        } else if (kind === 'flag') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(293.66, t);
+          osc.frequency.setValueAtTime(392.00, t + 0.12);
+          osc.frequency.setValueAtTime(587.33, t + 0.24);
+          gain.gain.setValueAtTime(0.28, t);
+          gain.gain.exponentialRampToValueAtTime(0.01, t + 0.5);
+          osc.start(t); osc.stop(t + 0.52);
+        } else if (kind === 'win') {
+          osc.type = 'triangle';
+          [392.00, 493.88, 587.33, 783.99].forEach((f, i) => osc.frequency.setValueAtTime(f, t + i * 0.14));
+          gain.gain.setValueAtTime(0.32, t);
+          gain.gain.exponentialRampToValueAtTime(0.01, t + 0.85);
+          osc.start(t); osc.stop(t + 0.86);
+        }
+      } catch (e) {}
+    }
+
+    function toggleAudio() {
+      state.soundOn = !state.soundOn;
+      persistState();
+      document.getElementById('splashAudioBtn').textContent = state.soundOn ? 'دەنگی جەنگ: چالاکە 🔊' : 'دەنگی جەنگ: بێدەنگ 🔇';
+      document.getElementById('hubAudioBtn').textContent = state.soundOn ? '🔊' : '🔇';
+      document.getElementById('battleAudioBtn').textContent = state.soundOn ? '🔊' : '🔇';
+    }
+
+    function notify(text) {
+      const el = document.getElementById('toastMessage');
+      el.textContent = text;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2700);
+    }
+
+    // =========================================================================
+    // ٥. ڕووکاری سەرەکی و نەخشەی کوردستان
+    // =========================================================================
+    function enterGameHub() {
+      ensureAudio();
+      playSfx('drum');
+      document.getElementById('splashScreen').classList.add('hidden');
+      document.getElementById('mainHub').classList.remove('hidden');
+      refreshTopHud();
+      renderKurdistanMapPins();
+      initAtlas();
+      focusCampaign();
+      loadExtendedCities();
+    }
+
+    function computeRank(pts) {
+      if (pts >= 3000) return 'ژەنەڕاڵ 👑';
+      if (pts >= 1500) return 'فەرماندە ⭐';
+      if (pts >= 500) return 'ئەفسەر 🎖️';
+      return 'سەرباز 🛡️';
+    }
+
+    function refreshTopHud() {
+      document.getElementById('hudGoldText').textContent = state.gold;
+      document.getElementById('hudGemsText').textContent = state.gems;
+      document.getElementById('hudPointsText').textContent = state.points;
+      document.getElementById('hudRankBadge').textContent = computeRank(state.points);
+      document.getElementById('hudConqueredText').textContent = `${state.conquered.length}/${CITIES_DATA.length}`;
+
+      const outfit = SHOP_DATA.outfits.find(o => o.id === state.equippedOutfit);
+      const weapon = SHOP_DATA.weapons.find(w => w.id === state.equippedWeapon);
+      const house = SHOP_DATA.houses.find(h => h.id === state.equippedHouse);
+      document.getElementById('shopActiveOutfit').textContent = outfit.name;
+      document.getElementById('shopActiveEnemy').textContent = outfit.enemyName;
+      document.getElementById('shopActiveWeapon').textContent = weapon.name;
+      document.getElementById('shopActiveHouse').textContent = house.name;
+    }
+
+    function switchHubView(view) {
+      ['Map', 'Shop', 'Online'].forEach(v => {
+        document.getElementById('view' + v).classList.add('hidden');
+        const btn = document.getElementById('nav' + v + 'Btn');
+        btn.classList.remove('bg-amber-700', 'text-white');
+        btn.classList.add('bg-stone-900', 'text-stone-400');
+      });
+
+      const cap = view.charAt(0).toUpperCase() + view.slice(1);
+      document.getElementById('view' + cap).classList.remove('hidden');
+      const activeBtn = document.getElementById('nav' + cap + 'Btn');
+      activeBtn.classList.remove('bg-stone-900', 'text-stone-400');
+      activeBtn.classList.add('bg-amber-700', 'text-white');
+
+      if (view === 'map') renderKurdistanMapPins();
+      if (view === 'shop') renderShopCards();
+      if (view === 'online') renderLeaderboard();
+    }
+
+    function renderKurdistanMapPins() {
+      const container = document.getElementById('mapPinsOverlay'); container.innerHTML = '';
+      const grid = document.getElementById('levelGrid'); grid.innerHTML = '';
+      CITIES_DATA.forEach(city => {
+        const won = state.conquered.includes(city.id), unlocked = city.level <= state.unlockedLevel;
+        const b = document.createElement('button'); b.className = 'level-card '+(won?'won':unlocked?'open':'locked');
+        b.textContent = `${won?'✓':unlocked?'⚔':'🔒'} ${city.level} · ${city.name}`;
+        b.disabled = !unlocked; b.onclick = () => openCityModal(city); grid.appendChild(b); const pin=document.createElement('button'); pin.className='map-node '+(won?'won':unlocked?'open':'locked'); pin.style.left=city.left+'%';pin.style.top=city.top+'%';pin.title=city.name;pin.textContent=won?'✓':city.level;pin.setAttribute('aria-label',city.name+' '+city.level);pin.onclick=()=>unlocked?openCityModal(city):notify('قۆناغەکە داخراوە: '+city.name);container.appendChild(pin);
+      });
+      if(typeof atlasReady!=='undefined'&&atlasReady)drawAtlas();
+    }
+    function buildLandmarkIllustration(city) {
+      const t = city.artType;
+      if (t === 'erbil') {
+        return `<svg viewBox="0 0 400 170" class="w-full h-full">
+          <defs><linearGradient id="skyE" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#090b10"/><stop offset="100%" stop-color="#451a03"/></linearGradient></defs>
+          <rect width="400" height="170" fill="url(#skyE)"/>
+          <circle cx="320" cy="42" r="22" fill="#d97706" opacity="0.6"/>
+          <polygon points="0,170 45,95 355,95 400,170" fill="#291d12"/>
+          <rect x="70" y="60" width="260" height="38" fill="#78350f" stroke="#1c140d" stroke-width="2"/>
+          <path d="M80,60 V48 H96 V60 H112 V48 H128 V60 H144 V48 H160 V60 H176 V48 H192 V60 H208 V48 H224 V60 H240 V48 H256 V60 H272 V48 H288 V60 H304 V48 H320 V60" fill="#92400e"/>
+          <path d="M182,98 V70 A18,18 0 0,1 218,70 V98 Z" fill="#1c140d"/>
+          <rect x="34" y="28" width="12" height="105" fill="#78350f" stroke="#1c140d"/>
+          <text x="200" y="152" text-anchor="middle" fill="#fcd34d" font-size="13" font-weight="bold">قەڵای هەولێر و منارەی چۆلی</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 400 170" class="w-full h-full">
+        <defs><linearGradient id="skyDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#090b10"/><stop offset="100%" stop-color="#292524"/></linearGradient></defs>
+        <rect width="400" height="170" fill="url(#skyDark)"/>
+        <polygon points="0,145 95,38 195,120 295,28 400,145" fill="#1c1917" stroke="#57534e" stroke-width="1.5"/>
+        <circle cx="200" cy="48" r="20" fill="#b45309" opacity="0.7"/>
+        <rect y="128" width="400" height="42" fill="#0c0a09"/>
+        <text x="200" y="152" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="bold">${city.landmarkTitle}</text>
+      </svg>`;
+    }
+
+    function openCityModal(city) {
+      activeCity = city;
+      const isConquered = state.conquered.includes(city.id);
+      const art = document.getElementById('modalLandmarkArt');
+      art.innerHTML = buildLandmarkIllustration(city);
+      const article = 'https://en.wikipedia.org/wiki/'+encodeURIComponent(city.photoQuery.replaceAll(' ','_'));
+      const link = document.createElement('a'); link.href=article; link.target='_blank'; link.rel='noopener'; link.textContent='سەرچاوە و وێنە: Wikipedia'; link.className='landmark-link'; art.appendChild(link);
+      fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(city.photoQuery.replaceAll(' ','_'))).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{if(activeCity!==city || !d.thumbnail?.source)return; const img=document.createElement('img'); img.src=d.thumbnail.source; img.alt=city.landmarkTitle; img.className='landmark-photo'; art.prepend(img);}).catch(()=>{});
+      document.getElementById('modalCityName').textContent = city.name;
+      document.getElementById('modalCityBadge').textContent = `ئۆپەراسیۆنی ${city.level}`;
+      document.getElementById('modalCityLandmarkTitle').textContent = city.landmarkTitle;
+      document.getElementById('modalCityDesc').textContent = city.desc;
+      document.getElementById('modalDifficulty').textContent = city.difficulty;
+      document.getElementById('modalReward').textContent = `+${city.reward} 🪙`;
+
+      const flagBox = document.getElementById('modalConqueredFlag');
+      if (isConquered) {
+        flagBox.classList.remove('hidden');
+        flagBox.innerHTML = `<span class="text-xs px-2.5 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-500/40 font-bold">ڕزگارکراوە ☀️</span>`;
+      } else {
+        flagBox.classList.add('hidden');
+      }
+
+      document.getElementById('cityModal').classList.remove('hidden');
+    }
+
+    function closeCityModal() {
+      document.getElementById('cityModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // ٦. فرۆشگا و چەکخانە
+    // =========================================================================
+    function setShopTab(cat) {
+      currentShopCat = cat;
+      ['Outfits', 'Weapons', 'Houses'].forEach(c => {
+        const b = document.getElementById('tabBtn' + c);
+        b.classList.remove('bg-amber-700', 'text-white');
+        b.classList.add('bg-stone-900', 'text-stone-400');
+      });
+      const active = document.getElementById('tabBtn' + cat.charAt(0).toUpperCase() + cat.slice(1));
+      active.classList.remove('bg-stone-900', 'text-stone-400');
+      active.classList.add('bg-amber-700', 'text-white');
+      renderShopCards();
+    }
+
+    function renderShopCards() {
+      const grid = document.getElementById('shopGrid');
+      grid.innerHTML = '';
+      const list = SHOP_DATA[currentShopCat];
+
+      list.forEach(item => {
+        let owned = false, equipped = false;
+        if (currentShopCat === 'outfits') {
+          owned = state.ownedOutfits.includes(item.id);
+          equipped = state.equippedOutfit === item.id;
+        } else if (currentShopCat === 'weapons') {
+          owned = state.ownedWeapons.includes(item.id);
+          equipped = state.equippedWeapon === item.id;
+        } else {
+          owned = state.ownedHouses.includes(item.id);
+          equipped = state.equippedHouse === item.id;
+        }
+
+        const card = document.createElement('div');
+        card.className = `p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${equipped ? 'bg-amber-950/35 border-amber-500/70' : 'bg-stone-900/90 border-stone-800'}`;
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-black text-sm text-stone-100">${item.name}</h4>
+              ${equipped ? '<span class="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-500/40 shrink-0">چالاکە ✓</span>' : ''}
+            </div>
+            <p class="text-[11px] text-stone-400 mt-1 leading-relaxed">${item.desc}</p>
+            ${item.enemyName ? `<div class="mt-2 text-[10px] text-rose-300 bg-rose-950/40 px-2.5 py-1 rounded border border-rose-800/50">دوژمن دەگۆڕێت بۆ: <strong>${item.enemyName}</strong></div>` : ''}
+          </div>
+          <button class="w-full py-2.5 rounded-lg font-bold text-xs cursor-pointer ${equipped ? 'bg-stone-800 text-stone-400' : (owned ? 'bg-emerald-800 hover:bg-emerald-700 text-white' : 'bg-amber-700 hover:bg-amber-600 text-white')}">
+            ${equipped ? 'هەڵبژێردراوە' : (owned ? 'بەکارهێنان' : `کڕین (${item.price} 🪙)`)}
+          </button>
+        `;
+        card.querySelector('button').onclick = () => purchaseOrEquip(item, owned, equipped);
+        grid.appendChild(card);
+      });
+    }
+
+    function purchaseOrEquip(item, owned, equipped) {
+      if (equipped) return;
+      if (!owned) {
+        if (state.gold < item.price) {
+          notify('ئاڵتوونی پێویستت نییە! شارەکان ئازاد بکە 🪙');
+          return;
+        }
+        state.gold -= item.price;
+        if (currentShopCat === 'outfits') state.ownedOutfits.push(item.id);
+        else if (currentShopCat === 'weapons') state.ownedWeapons.push(item.id);
+        else state.ownedHouses.push(item.id);
+        playSfx('flag');
+        notify(`${item.name} کڕدرا!`);
+      }
+
+      if (currentShopCat === 'outfits') {
+        state.equippedOutfit = item.id;
+        notify(`پۆشاک گۆڕا! دوژمنیش گۆڕا بۆ: ${item.enemyName}`);
+      } else if (currentShopCat === 'weapons') {
+        state.equippedWeapon = item.id;
+      } else {
+        state.equippedHouse = item.id;
+      }
+
+      persistState();
+      renderShopCards();
+    }
+
+    // =========================================================================
+    // ٧. ڕاهێنان و ئاماری جیهانی
+    // =========================================================================
+    function startMatchmaking() { duelLevel=[5,22,42][Math.floor(Math.random()*3)]; duelName=duelLevel===5?'ئاسان':duelLevel===22?'مامناوەند':'بەهێز';duelSeed=Math.floor(Math.random()*999999); launch3DBattle(true); }
+
+    function renderLeaderboard() {
+      const box = document.getElementById('leaderboardContainer');
+      const players = [{name:'تۆ',city:activeCity.name,points:state.points,me:true}].sort((a, b) => b.points - a.points);
+
+      box.innerHTML = players.map((p, i) => `
+        <div class="px-4 py-3 flex items-center justify-between ${p.me ? 'bg-amber-950/35 border-r-4 border-amber-500' : ''}">
+          <div class="flex items-center gap-3">
+            <span class="w-7 h-7 rounded flex items-center justify-center font-black text-xs ${i === 0 ? 'bg-amber-600 text-white' : 'bg-stone-800 text-stone-300'}">
+              ${i + 1}
+            </span>
+            <div>
+              <div class="font-bold text-xs sm:text-sm ${p.me ? 'text-amber-300' : 'text-stone-100'}">${p.name}</div>
+              <div class="text-[10px] sm:text-[11px] text-stone-400">ناوچە: ${p.city} • پلە: ${computeRank(p.points)}</div>
+            </div>
+          </div>
+          <div class="font-black text-amber-400 text-xs sm:text-sm">${p.points} ⭐</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // ٨. گۆڕەپانی جەنگی 3Dی تاریک، واقعی، و پڕ وردەکاری (Three.js PBR Warzone)
+    // =========================================================================
+    let scene, camera, renderer, raycaster, pointer;
+    let isBattleRunning = false;
+    let rafId = null;
+    let towers = [];
+    let troops = [];
+    let tracers = [];
+    let particles = [];
+    let wavingFlags = [];
+    let activeDragLine = null;
+    let dragSourceTower = null;
+    let prevTime = 0;
+    let enemyAiTimer = 0;
+    let firefightTimer = 0;
+    let artilleryTimer = 0;
+
+    // کۆنترۆڵی گۆشەی کامێرا (Camera Orbit)
+    let camYaw = 0;
+    let camPitch = 0.85;
+    let isOrbiting = false;
+    let lastOrbitX = 0, lastOrbitY = 0;
+
+    // دروستکردنی بافتی بەرد و خۆڵی شاخاوی (Procedural PBR Bump & Color Texture)
+    function createRockyTerrainTexture(tintHex) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      const r = (tintHex >> 16) & 255;
+      const g = (tintHex >> 8) & 255;
+      const b = tintHex & 255;
+
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 6500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const sz = 1 + Math.random() * 4;
+        const shade = (Math.random() - 0.5) * 38;
+        ctx.fillStyle = `rgba(${Math.max(0, r + shade)},${Math.max(0, g + shade)},${Math.max(0, b + shade)},0.55)`;
+        ctx.fillRect(x, y, sz, sz);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 5);
+      return tex;
+    }
+
+    // بافتی بەردی قەڵاکان
+    function createStoneWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#b49a76';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#8b765b';
+      ctx.lineWidth = 3;
+      for (let y = 0; y < 256; y += 32) {
+        const offset = (y / 32) % 2 === 0 ? 0 : 32;
+        for (let x = -32; x < 256; x += 64) {
+          const v = 125 + Math.floor(Math.random() * 65);
+          ctx.fillStyle = `rgb(${v + 6},${v + 2},${v - 4})`;
+          ctx.fillRect(x + offset, y, 64, 32);
+          ctx.strokeRect(x + offset, y, 64, 32);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // ئاڵای کوردستان بە خۆری ٢١ تیشکەوە
+    function makeKurdistanFlagTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#b91c1c'; ctx.fillRect(0, 0, 256, 53);
+      ctx.fillStyle = '#f1f5f9'; ctx.fillRect(0, 53, 256, 54);
+      ctx.fillStyle = '#15803d'; ctx.fillRect(0, 107, 256, 53);
+
+      const cx = 128, cy = 80;
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      for (let i = 0; i < 42; i++) {
+        const r = i % 2 === 0 ? 28 : 13;
+        const a = (i * Math.PI) / 21;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeEnemyBannerTex(hexColor, isNeutral) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 80;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = isNeutral ? '#44403c' : '#' + hexColor.toString(16).padStart(6, '0');
+      ctx.fillRect(0, 0, 128, 80);
+      ctx.strokeStyle = '#090b0f';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(0, 0, 128, 80);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeJamadaniTex(baseHex, trimHex) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = '#cbd5e1';
+      for (let y = 0; y < 64; y += 8) {
+        for (let x = (y % 16 === 0 ? 0 : 8); x < 64; x += 16) {
+          ctx.fillRect(x, y, 6, 6);
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    function launch3DBattle(pvp) {
+
+      if(battleSuspended){if(!confirm("شەڕی پێشوو بەجێ دەهێڵیت؟"))return; battleSuspended=false;document.getElementById("resumeBattle").hidden=true;}
+      battlePaused=false;document.getElementById('pauseBtn').textContent='⏸';
+      isOnlinePvP = pvp;
+      closeCityModal();
+      ensureAudio();
+      playSfx('drum');
+
+      document.getElementById('mainHub').classList.add('hidden');
+      document.getElementById('battleScreen').classList.remove('hidden');
+      document.getElementById('endBattleModal').classList.add('hidden');
+
+      document.getElementById('hudBattleCityTitle').textContent = pvp
+        ? 'ڕاهێنان'
+        : `${activeCity.name} - ئۆپەراسیۆنی ${activeCity.level}`;
+
+      startBattleV7();
+    }
+
+    function exitToMap() {
+      battleSuspended=false; battlePaused=false; document.getElementById("resumeBattle").hidden=true;
+      isBattleRunning = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      document.getElementById('battleScreen').classList.add('hidden');
+      document.getElementById('endBattleModal').classList.add('hidden');
+      document.getElementById('mainHub').classList.remove('hidden');
+      renderKurdistanMapPins();
+      refreshTopHud();
+    }
+
+    function playNextLevel() {
+      const nextIdx = Math.min(CITIES_DATA.length - 1, activeCity.level);
+      activeCity = CITIES_DATA[nextIdx];
+      launch3DBattle(false);
+    }
+
+    function updateCameraTransform() {
+      if (!camera) return;
+      const container = document.getElementById('gameCanvasContainer');
+      const aspect = (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight);
+      const radius = (aspect < 0.7 ? 154 : 130)*battleZoom;
+      camera.position.x = Math.sin(camYaw) * radius * Math.cos(camPitch * 0.45);
+      camera.position.z = Math.cos(camYaw) * radius * Math.cos(camPitch * 0.45) + 1.5;
+      camera.position.y = radius * Math.sin(camPitch) + 4;
+      camera.lookAt(0, 0.5, 0);
+    }
+
+    function setupDarkWarzone3D() {
+      const container = document.getElementById('gameCanvasContainer');
+      const badgesBox = document.getElementById('towerBadgesContainer');
+      if(renderer){renderer.dispose();renderer.forceContextLoss();} container.innerHTML = '';
+      badgesBox.innerHTML = '';
+
+      scene = new THREE.Scene();
+      // ئاسمانی تاریک و دووکەڵاوی کاتی خۆرئاوابوون
+      scene.background = new THREE.Color(0x111318);
+      scene.fog = new THREE.FogExp2(0x14171f, 0.0045);
+
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+
+      camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 320);
+      camYaw = 0;
+      camPitch = 1.04; battleZoom=1;
+      updateCameraTransform();
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.16;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      // ڕووناکی سینەمایی تاریک و گەرم (Rim + Sunset Key Light)
+      const ambientLight = new THREE.HemisphereLight(0xa9b6c6, 0x514236, 0.85);
+      scene.add(ambientLight);
+
+      const sunsetKeyLight = new THREE.DirectionalLight(0xffd5a0, 1.65);
+      sunsetKeyLight.position.set(18, 24, -14);
+      sunsetKeyLight.castShadow = true;
+      sunsetKeyLight.shadow.mapSize.width = 1024;
+      Object.assign(sunsetKeyLight.shadow.camera,{left:-43,right:43,top:43,bottom:-43,near:1,far:120});
+      sunsetKeyLight.shadow.normalBias=.035;
+      sunsetKeyLight.shadow.bias=-.00015;
+      sunsetKeyLight.shadow.mapSize.height = 1024;
+      scene.add(sunsetKeyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xadc9e5, 0.65);
+      rimLight.position.set(-16, 14, 18);
+      scene.add(rimLight);
+
+      // زەویی شاخاوی تاریک بە بافتی PBR
+      const terrainTex = createRockyTerrainTexture(state.equippedWeather==='snow'?0xc7d3d5:selectedItem('arena').color);
+      const terrainMat = new THREE.MeshStandardMaterial({
+        map: terrainTex,
+        bumpMap: terrainTex,
+        bumpScale: 0.25,
+        roughness: 0.92,
+        metalness: 0.08
+      });
+      const terrain = new THREE.Mesh(new THREE.CylinderGeometry(60, 57, 2.4, 96), terrainMat);
+      terrain.position.y = -1.2;
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+
+      // Mountains and props are generated clear of routes in buildRoadScenery.
+
+
+      towers = [];
+      troops = [];
+      tracers = [];
+      particles = [];
+      wavingFlags = [];
+      dragSourceTower = null;
+      enemyAiTimer = 0;
+      firefightTimer = 0;
+      artilleryTimer = 0;
+
+      const lvl = Math.min(50,isOnlinePvP ? duelLevel : activeCity.level);
+      const seed = (isOnlinePvP ? duelSeed : citySeed(activeCity.id)) ^ citySeed(state.equippedArena);
+      const plan = makeBattlePlan(seed,lvl,isOnlinePvP);
+      battlePlanV7=plan; applyBattleWeather();
+      battleRoads = plan.edges;
+      document.getElementById('battleMode').textContent=(isOnlinePvP?'١ بەرامبەر ١ • '+duelName:['گرتنی گوند','پێشبڕکێی خێرا','پاراستنی بنکە','گرتنی ناوەند','جەنگی قورس'][Math.min(4,Math.floor((lvl-1)/10))])+' • مەیدانی کراوە';
+      document.getElementById('battleNation').textContent=flagEmoji(profile?.home || 'KURD')+' '+countryName(profile?.home || 'KURD');
+      plan.bases.forEach((cfg,idx)=>createRealisticFortress(idx,cfg));
+      buildRoadScenery(plan);
+
+      const dGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const dMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 3 });
+      activeDragLine = new THREE.Line(dGeo, dMat);
+      activeDragLine.visible = false;
+      scene.add(activeDragLine);
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', handleCanvasDown);
+      dom.addEventListener('pointermove', handleCanvasMove);
+      dom.addEventListener('pointerup', handleCanvasUp); attachBattleGestures(dom);
+      window.addEventListener('resize', handleCanvasResize);
+
+      isBattleRunning = true;
+      prevTime = performance.now();
+      gameLoop(prevTime);
+    }
+
+    // شاخە تاریکەکان، سەنگەری کیسەخۆڵ، و شوێنەواری سووتاو
+    function buildDarkMountainWarzone() {
+      const terrainSeed=seeded((isOnlinePvP?duelSeed:activeCity.level)*117);
+      const darkRockMat = new THREE.MeshStandardMaterial({ color: isOnlinePvP?0x625447:activeCity.terrainTint, roughness: 0.95 });
+      const sandbagMat = new THREE.MeshStandardMaterial({ color: 0x6b5c43, roughness: 0.9 });
+      const fireLight = new THREE.PointLight(0xea580c, 1.8, 12);
+      fireLight.position.set(0, 2.5, -1.5);
+      scene.add(fireLight);
+
+      // شاخە بەردینەکانی دەوروبەری دۆڵەکە
+      Array.from({length:12},(_,i)=>{const ang=i*Math.PI/6;const r=3+terrainSeed()*4;return [Math.cos(ang)*36,1,Math.sin(ang)*36,r];}).forEach(([x, y, z, r]) => {
+        const mountainGeo=new THREE.SphereGeometry(r,28,18);
+        const pos=mountainGeo.attributes.position;
+        for(let j=0;j<pos.count;j++){
+          const x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j);
+          const noise=1+.13*Math.sin(x*2.1+z*1.8)+.08*Math.cos(y*3.4-z*2.8);
+          pos.setXYZ(j,x*noise,y*noise*1.35,z*noise);
+        }
+        mountainGeo.computeVertexNormals();
+        const mtn = new THREE.Mesh(mountainGeo, darkRockMat);
+        mtn.position.set(x, -r*.40, z);
+        mtn.castShadow = true;
+        mtn.receiveShadow = true;
+        scene.add(mtn);
+      });
+
+      // سەنگەرەکانی کیسەخۆڵ لە ناوەڕاستی مەیدانەکە
+      [[-2.6, 2.2], [2.6, 2.2], [-2.8, -3.5], [2.8, -3.5]].forEach(([sx, sz]) => {
+        for (let b = -2; b <= 2; b++) {
+          const bag = new THREE.Mesh(new THREE.SphereGeometry(1,12,8), sandbagMat);
+          bag.scale.set(.26,.14,.19);
+          bag.position.set(sx + b * 0.44, 0.14, sz);
+          bag.castShadow = true;
+          scene.add(bag);
+        }
+      });
+    }
+
+    // قەڵا و بنکەی سەربازی واقعی (یان مۆدێلی .glbی بارکراوی بەکارهێنەر)
+    function createRealisticFortress(id, cfg) {
+      const outfit = SHOP_DATA.outfits.find(o => o.id === state.equippedOutfit);
+      const stoneTex = villageTexture || (villageTexture=createStoneWallTexture());
+      const g = new THREE.Group();
+      g.position.set(cfg.x, 0, cfg.z);
+
+      const teamHex = cfg.owner === 'player' ? outfit.playerTrim : (cfg.owner === 'enemy' ? 0xb91c1c : 0x57534e);
+      const stoneMat = new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        bumpMap: stoneTex,
+        bumpScale: 0.15,
+        roughness: 0.85
+      });
+      const teamMat = new THREE.MeshStandardMaterial({ color: teamHex, roughness: 0.5, metalness: 0.3 });
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.8, roughness: 0.3 });
+
+      // سەکۆی بەردینی بنکە
+      const basePlatform = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.15, 0.35, 8), stoneMat);
+      basePlatform.position.y = 0.175;
+      basePlatform.receiveShadow = true;
+      g.add(basePlatform);
+
+      let mainMesh;
+      if (customTowerModel) {
+        const cloned = customTowerModel.clone();
+        cloned.position.y = 0.35;
+        g.add(cloned);
+        mainMesh = basePlatform;
+      } else {
+        const houseStyle=SHOP_DATA.houses.find(h=>h.id===state.equippedHouse);
+        const mud=new THREE.MeshStandardMaterial({map:stoneTex,bumpMap:stoneTex,bumpScale:.13,color:0xd8ab73,roughness:1});
+        const wood=new THREE.MeshStandardMaterial({color:0x4c3825,roughness:.96});
+        const dark=new THREE.MeshStandardMaterial({color:0x232b2c,roughness:.9});
+        const box=(a,b,c,x,y,z,mat)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),mat);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o;};
+        const height=houseStyle.id==='concrete_fortress'?1.9:1.45;
+        mainMesh=box(2.9,height,2.1,0,.35+height/2,0,mud);
+        box(3.25,.22,2.45,0,.48+height,0,wood);box(3.1,.13,2.3,0,.65+height,0,mud);
+        for(let i=0;i<9;i++)box(.12,.13,2.65,-1.3+i*.325,.42+height,0,wood);
+        box(.65,.92,.09,0,.81,1.07,wood);
+        for(const x of [-.94,.94]){box(.50,.56,.12,x,1.21,1.09,wood);box(.37,.42,.13,x,1.21,1.12,dark);box(.045,.42,.15,x,1.21,1.15,mud);}
+        box(2.9,.15,.12,0,.42,1.09,teamMat);
+        if(houseStyle.id==='mountain_outpost'||houseStyle.id.startsWith('village')){box(.9,.65,.85,-1,.68,-1.25,mud);box(1,.14,.95,-1,1.07,-1.25,wood);}
+        box(.45,.48,.43,1, .9+height,-.6,mud);
+
+      }
+
+      // ستوونی پۆڵایین و ئاڵای 3Dی کوردستان
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 8), ironMat);
+      pole.position.set(0.85, 2.4, 0);
+      g.add(pole);
+
+      const flagGeo = new THREE.PlaneGeometry(1.75, 1.08, 14, 4);
+      const flagTex = cfg.owner === 'player'
+        ? playerFlagTexture()
+        : makeEnemyBannerTex(outfit.enemyColor, cfg.owner === 'neutral');
+
+      const flagMat = new THREE.MeshStandardMaterial({
+        map: flagTex,
+        side: THREE.DoubleSide,
+        roughness: 0.45
+      });
+      const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+      flagMesh.position.set(1.73, 3.1, 0);
+      g.add(flagMesh);
+      wavingFlags.push({ mesh: flagMesh, phase: Math.random() * 6 });
+
+      // بازنەی تاکتیکی دەستنیشانکردن
+      const selRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.1, 2.45, 32),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+      );
+      selRing.rotation.x = -Math.PI / 2;
+      selRing.position.y = 0.06;
+      g.add(selRing);
+
+      scene.add(g);
+
+      const badgeEl = document.createElement('div');
+      badgeEl.className = 'tower-hud-tag px-2.5 py-0.5 rounded font-black text-xs sm:text-sm text-white border border-stone-900 shadow-xl';
+      document.getElementById('towerBadgesContainer').appendChild(badgeEl);
+
+      const towerObj = {
+        id, x: cfg.x, z: cfg.z,
+        owner: cfg.owner,
+        troops: cfg.count,
+        max: cfg.max,
+        group: g,
+        trimBand: g.children.find(c => c.material === teamMat) || mainMesh,
+        flagMesh,
+        selRing,
+        badgeEl
+      };
+      updateFortressState(towerObj);
+      towers.push(towerObj);
+    }
+
+    function updateFortressState(t) {
+      const outfit = SHOP_DATA.outfits.find(o => o.id === state.equippedOutfit);
+      if (t.owner === 'player') {
+        t.trimBand.material.color.setHex(outfit.playerTrim);
+        t.flagMesh.material.map = playerFlagTexture();
+        t.badgeEl.style.backgroundColor = '#b45309';
+      } else if (t.owner === 'enemy') {
+        t.trimBand.material.color.setHex(0xb91c1c);
+        t.flagMesh.material.map = makeEnemyBannerTex(outfit.enemyColor, false);
+        t.badgeEl.style.backgroundColor = '#991b1b';
+      } else {
+        t.trimBand.material.color.setHex(0x57534e);
+        t.flagMesh.material.map = makeEnemyBannerTex(0x57534e, true);
+        t.badgeEl.style.backgroundColor = '#292524';
+      }
+      t.flagMesh.material.needsUpdate = true;
+      t.badgeEl.textContent = Math.floor(t.troops);
+    }
+
+    // کارەکتەری جەنگاوەری 3Dی تاکتیکی (یان مۆدێلی .glbی بارکراو)
+    // Shared procedural meshes and physically based fabrics, with articulated hips and knees.
+    const warriorGeo = new Map(), warriorMaterials = new Map();
+    function warriorGeometry(kind) {
+      if (!warriorGeo.has(kind)) warriorGeo.set(kind, kind==='round' ? new THREE.SphereGeometry(1,16,12) : new THREE.BoxGeometry(1,1,1));
+      return warriorGeo.get(kind);
+    }
+    function warriorPalette(isPlayer, outfit) {
+      const key=outfit.id+isPlayer;
+      if(warriorMaterials.has(key)) return warriorMaterials.get(key);
+      const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
+      x.fillStyle='#b5b0a6'; x.fillRect(0,0,128,128);
+      for(let i=0;i<128;i+=3){x.fillStyle='rgba(30,25,20,.20)';x.fillRect(i,0,1,128);x.fillRect(0,i,128,1);}
+      const tex=new THREE.CanvasTexture(c); tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(3,3);
+      const mat=(color,roughness=.85,metalness=0,cloth=false)=>new THREE.MeshStandardMaterial({color,roughness,metalness,...(cloth?{map:tex,bumpMap:tex,bumpScale:.014}:{})});
+      const v={cloth:mat(isPlayer?outfit.playerColor:outfit.enemyColor,.96,0,true),dark:mat(0x24231f,.85,0,true),skin:mat(0xb98b69,.78),trim:mat(isPlayer?outfit.playerTrim:outfit.enemyHelmet,.82,0,true),leather:mat(0x382c22,.72),steel:mat(0x42474a,.38,.65),white:mat(0xd1c9b6),hair:mat(0x302a25),wrap:new THREE.MeshStandardMaterial({map:makeJamadaniTex(outfit.turbanColor,outfit.playerTrim),roughness:.95})};
+      warriorMaterials.set(key,v);return v;
+    }
+    function createTacticalWarrior3D(isPlayer) {
+      if(customSoldierModel){return {mesh:customSoldierModel.clone(),isCustom:true};}
+      const outfit=SHOP_DATA.outfits.find(o=>o.id===state.equippedOutfit), m=warriorPalette(isPlayer,outfit);
+      const warrior=new THREE.Group(), upper=new THREE.Group(); warrior.add(upper);
+      function part(parent,mat,x,y,z,sx,sy,sz,kind='round'){
+        const o=new THREE.Mesh(warriorGeometry(kind),mat);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;parent.add(o);return o;
+      }
+      part(upper,m.cloth,0,.94,0,.225,.33,.135);
+      part(upper,m.dark,0,1.04,.025,.20,.22,.135);
+      part(upper,m.trim,0,.76,0,.225,.065,.145);
+      part(upper,m.leather,0,.72,0,.215,.033,.15);
+      for(let k=0;k<5;k++)part(upper,m.trim,0,.76+k*.014,.01,.218,.009,.148);
+      for(const q of [-1,1]){part(upper,m.trim,q*.11,1.04,.13,.027,.23,.018);part(upper,m.leather,q*.16,.82,.14,.046,.07,.025);}
+      part(upper,m.steel,0,.72,.15,.055,.035,.014,'box');
+      part(upper,m.skin,0,1.26,0,.075,.09,.07);
+      part(upper,m.skin,0,1.39,.012,.125,.163,.115);
+      part(upper,m.skin,0,1.36,.12,.025,.045,.035);
+      part(upper,m.hair,0,1.31,.106,.074,.023,.025);
+      for(const side of [-1,1]){
+        part(upper,m.skin,side*.119,1.38,0,.028,.047,.025);
+        part(upper,m.hair,side*.047,1.414,.11,.027,.012,.012);
+        part(upper,m.dark,side*.047,1.43,.104,.035,.009,.009);
+        part(upper,m.leather,side*.10,.91,.145,.055,.095,.027,'box');
+        const arm=part(upper,m.cloth,side*.235,1.04,.015,.082,.16,.085);arm.rotation.z=side*.32;
+        const fore=part(upper,m.cloth,side*.245,.9,.14,.07,.075,.15);fore.rotation.x=-.3;
+        part(upper,m.skin,side*.19,.9,.25,.052,.06,.06);
+      }
+      if(isPlayer){for(let i=0;i<4;i++){const wrap=part(upper,m.wrap,0,1.49+i*.018,0,.145-i*.007,.054,.135-i*.005);wrap.rotation.z=(i%2?1:-1)*.16;}part(upper,m.wrap,-.12,1.29,-.055,.035,.18,.047);}
+      else part(upper,m.trim,0,1.49,0,.15,.10,.145);
+      part(upper,m.leather,.17,.90,.27,.045,.045,.25,'box');
+      part(upper,m.steel,.17,.92,.43,.023,.026,.23,'box');
+      const legs=[],knees=[];
+      for(const side of [-1,1]){
+        const hip=new THREE.Group();hip.position.set(side*.115,.73,0);warrior.add(hip);
+        part(hip,m.cloth,0,-.17,0,.132,.21,.14);
+        const knee=new THREE.Group();knee.position.y=-.33;hip.add(knee);
+        part(knee,m.cloth,0,-.14,0,.08,.18,.085);
+        part(knee,m.leather,0,-.32,.045,.083,.065,.135);
+        legs.push(hip);knees.push(knee);
+      }
+      return {mesh:warrior,upper,leftLeg:legs[0],rightLeg:legs[1],knees,isCustom:false};
+    }
+
+    function dispatchTroops(fromT, toT) {
+      if (!fromT || !toT || fromT.id === toT.id) return;
+      if(!roadAllowed(fromT.id,toT.id)){if(fromT.owner==='player')notify('ڕێگای ڕاستەوخۆ نییە؛ خانووی ناوەڕاست بەکاربهێنە');return;}
+      if(troops.length>=100)return;
+      const count = Math.floor(fromT.troops * 0.65);
+      if (count < 1) return;
+
+      fromT.troops -= count;
+      fromT.badgeEl.textContent = Math.floor(fromT.troops);
+
+      const isPlayer = fromT.owner === 'player';
+      const weapon = SHOP_DATA.weapons.find(w => w.id === state.equippedWeapon);
+
+      if (isPlayer) playSfx('gunshot');
+
+      const visible=Math.min(count,Math.max(1,Math.min(8,100-troops.length)));
+      for (let i = 0; i < visible; i++) {
+        const rig = createTacticalWarrior3D(isPlayer);
+        const offsetX = (Math.random() - 0.5) * 0.9;
+        const offsetZ = (Math.random() - 0.5) * 0.9;
+        rig.mesh.position.set(fromT.x + offsetX, 0, fromT.z + offsetZ);
+        rig.mesh.lookAt(toT.x, 0, toT.z);
+        scene.add(rig.mesh);
+
+        troops.push({
+          rig,
+          owner: fromT.owner,
+          target: toT,
+          wait: i * 0.12,
+          speed: isPlayer ? 5.1 * weapon.speedMult : 4.6,
+          weight: count/visible,
+          power: (isPlayer ? weapon.powerMult : 1.0)*count/visible,
+          stride: Math.random() * 6
+        });
+      }
+    }
+
+    // گولـلەی ڕاستەقینە (Tracer Rounds) لە نێوان سەربازەکان و قەڵاکاندا
+    function spawnTracerBullet(x1, z1, x2, z2, colorHex) {
+      const geo = new THREE.BoxGeometry(0.06, 0.06, 0.65);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const bullet = new THREE.Mesh(geo, mat);
+      bullet.position.set(x1, 0.95, z1);
+      bullet.lookAt(x2, 0.95, z2);
+      scene.add(bullet);
+
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const dist = Math.hypot(dx, dz) || 1;
+      tracers.push({
+        mesh: bullet,
+        vx: (dx / dist) * 28,
+        vz: (dz / dist) * 28,
+        life: dist / 28
+      });
+    }
+
+    function spawnExplosionSparks(x, z, colorHex) {
+      for (let i = 0; i < 10; i++) {
+        const p = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 5, 5),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 })
+        );
+        p.position.set(x, 1.1, z);
+        scene.add(p);
+        particles.push({
+          mesh: p,
+          vx: (Math.random() - 0.5) * 6,
+          vy: 2 + Math.random() * 4.5,
+          vz: (Math.random() - 0.5) * 6,
+          life: 0.55
+        });
+      }
+    }
+
+    function useArtilleryStrike() {
+      if(battlePaused || !isBattleRunning)return;
+      if (artilleryTimer > 0) {
+        notify(`تۆپباران دوای ${Math.ceil(artilleryTimer)} چرکە ئامادە دەبێت`);
+        return;
+      }
+      const enemies = towers.filter(t => t.owner === 'enemy');
+      if (enemies.length === 0) return;
+
+      enemies.sort((a, b) => b.troops - a.troops);
+      const target = enemies[0];
+      target.troops = Math.max(1, Math.floor(target.troops * 0.45));
+      target.badgeEl.textContent = Math.floor(target.troops);
+
+      spawnExplosionSparks(target.x, target.z, 0xf97316);
+      playSfx('drum');
+      notify('💥 تۆپبارانی قورس سەنگەری دوژمنی تێکشکاند!');
+      artilleryTimer = 14;
+    }
+
+    // کۆنترۆڵی ڕاکێشانی پەنجە و ماوس + گۆڕینی گۆشەی کامێرا
+    function findTowerAtScreen(cx, cy) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((cx - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((cy - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      for (const t of towers) {
+        const dSq = raycaster.ray.distanceSqToPoint(new THREE.Vector3(t.x, 1.3, t.z));
+        if (dSq < 3.0) return t;
+      }
+      return null;
+    }
+
+    function projectToGround(cx, cy) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((cx - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((cy - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4);
+      const out = new THREE.Vector3();
+      raycaster.ray.intersectPlane(plane, out);
+      return out;
+    }
+
+    function handleCanvasDown(e) {
+      if (battlePaused) return;
+      if (!isBattleRunning) return;
+      const hit = findTowerAtScreen(e.clientX, e.clientY);
+      if (hit && hit.owner === 'player') {
+        dragSourceTower = hit;
+        hit.selRing.material.opacity = 0.95;
+        activeDragLine.visible = true;
+        const arr = activeDragLine.geometry.attributes.position.array;
+        arr[0] = hit.x; arr[1] = 0.5; arr[2] = hit.z;
+        arr[3] = hit.x; arr[4] = 0.5; arr[5] = hit.z;
+        activeDragLine.geometry.attributes.position.needsUpdate = true;
+      } else {
+        isOrbiting = true;
+        lastOrbitX = e.clientX;
+        lastOrbitY = e.clientY;
+      }
+    }
+
+    function handleCanvasMove(e) {
+      if (!isBattleRunning) return;
+      if (dragSourceTower) {
+        const gPt = projectToGround(e.clientX, e.clientY);
+        if (gPt) {
+          const arr = activeDragLine.geometry.attributes.position.array;
+          arr[3] = gPt.x; arr[4] = 0.5; arr[5] = gPt.z;
+          activeDragLine.geometry.attributes.position.needsUpdate = true;
+        }
+      } else if (isOrbiting) {
+        const dx = e.clientX - lastOrbitX;
+        const dy = e.clientY - lastOrbitY;
+        camYaw = camYaw - dx * 0.005;
+        camPitch = Math.max(0.55, Math.min(1.15, camPitch + dy * 0.004));
+        lastOrbitX = e.clientX;
+        lastOrbitY = e.clientY;
+        updateCameraTransform();
+      }
+    }
+
+    function handleCanvasUp(e) {
+      if (isOrbiting) isOrbiting = false;
+      if (!isBattleRunning || !dragSourceTower) return;
+      const dest = findTowerAtScreen(e.clientX, e.clientY);
+      if (dest && dest.id !== dragSourceTower.id) {
+        dispatchTroops(dragSourceTower, dest);
+      }
+      dragSourceTower.selRing.material.opacity = 0;
+      dragSourceTower = null;
+      activeDragLine.visible = false;
+    }
+
+    function handleCanvasResize() {
+      if (!renderer || !camera) return;
+      const container = document.getElementById('gameCanvasContainer');
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      updateCameraTransform();
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function gameLoop(now) {
+      if (!isBattleRunning) return;
+      rafId = requestAnimationFrame(gameLoop);
+
+      if(battlePaused){prevTime=now;return;}
+      const dt = Math.min((now - prevTime) / 1000, 0.1);
+      prevTime = now;
+
+      // شەکاندنەوەی ئاڵاکان بە با
+      wavingFlags.forEach(f => {
+        f.phase += dt * 6.5;
+        const pos = f.mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const zWave = Math.sin(x * 3.8 + f.phase) * 0.15 * ((x + 0.87) / 1.75);
+          pos.setZ(i, zWave);
+        }
+        pos.needsUpdate = true;
+      });
+
+      const house = SHOP_DATA.houses.find(h => h.id === state.equippedHouse);
+      const weapon = SHOP_DATA.weapons.find(w => w.id === state.equippedWeapon);
+      const w = renderer.domElement.clientWidth;
+      const h = renderer.domElement.clientHeight;
+
+      towers.forEach(t => {
+        if (t.owner !== 'neutral' && t.troops < t.max) {
+          const rate = t.owner === 'player' ? 1.65 * house.regenMult * (1+upgradeLevel('house')*.12) : 0.55 + Math.min(50,isOnlinePvP?duelLevel:activeCity.level) * 0.025;
+          t.troops = Math.min(t.max, t.troops + rate * dt);
+          t.badgeEl.textContent = Math.floor(t.troops);
+        }
+
+        const vec = new THREE.Vector3(t.x, 3.5, t.z);
+        vec.project(camera);
+        t.badgeEl.style.left = ((vec.x * 0.5 + 0.5) * w) + 'px';
+        t.badgeEl.style.top = ((-(vec.y * 0.5) + 0.5) * h) + 'px';
+      });
+
+      stepUnitsV7(dt);
+
+      // جووڵەی گولـلە ڕووناکەکان
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        const b = tracers[i];
+        b.life -= dt;
+        b.mesh.position.x += b.vx * dt;
+        b.mesh.position.z += b.vz * dt;
+        if (b.life <= 0) {
+          scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.dispose();
+          tracers.splice(i, 1);
+        }
+      }
+
+      // تەقینەوە و تۆز
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        pt.vy -= 9.8 * dt;
+        pt.mesh.material.opacity = Math.max(0, pt.life * 1.8);
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh); pt.mesh.geometry.dispose(); pt.mesh.material.dispose();
+          particles.splice(i, 1);
+        }
+      }
+
+      // زیرەکی دەستکردی دوژمن
+      enemyAiTimer += dt;
+      const aiDelay = isOnlinePvP ? 5-duelLevel*.075 : Math.max(1.5,7-activeCity.level*.095);
+      if (enemyAiTimer >= aiDelay) {
+        enemyAiTimer = 0;
+        const eTowers = towers.filter(t => t.owner === 'enemy' && t.troops >= 8);
+        const targets = towers.filter(t => t.owner !== 'enemy');
+        if (eTowers.length > 0 && targets.length > 0) {
+          const eligible=eTowers.filter(e=>targets.some(t=>roadAllowed(e.id,t.id)));
+          const atk = eligible[Math.floor(Math.random() * eligible.length)];
+          if(atk){const reachable=targets.filter(t=>roadAllowed(atk.id,t.id));
+          reachable.sort((a,b)=>{const mode=(isOnlinePvP?duelLevel:activeCity.level)%4;const score=t=>t.troops*(mode===0?1:.55)+Math.hypot(t.x-atk.x,t.z-atk.z)*(mode===1?2:.3)-(mode===2&&t.owner==='player'?12:0);return score(a)-score(b);});
+          dispatchTroops(atk, reachable[0]);}
+        }
+      }
+
+      if (artilleryTimer > 0) {
+        artilleryTimer = Math.max(0, artilleryTimer - dt);
+        document.getElementById('artilleryLabel').textContent = artilleryTimer > 0 ? `${Math.ceil(artilleryTimer)}s` : 'تۆپباران';
+      }
+
+      drawMiniMap(); evaluateBattleState();
+      renderer.render(scene, camera);
+    }
+
+    function evaluateBattleState() {
+      const pTowers = towers.filter(t => t.owner === 'player').length;
+      const eTowers = towers.filter(t => t.owner === 'enemy').length;
+      const total = towers.length;
+
+      document.getElementById('hudPlayerTowers').textContent = pTowers;
+      document.getElementById('hudEnemyTowers').textContent = eTowers;
+
+      const pPct = (pTowers / total) * 100;
+      const ePct = (eTowers / total) * 100;
+      const nPct = Math.max(0, 100 - pPct - ePct);
+
+      document.getElementById('barPlayerDom').style.width = pPct + '%';
+      document.getElementById('barNeutralDom').style.width = nPct + '%';
+      document.getElementById('barEnemyDom').style.width = ePct + '%';
+
+      const pTroops = troops.filter(t => t.owner === 'player').length;
+      const eTroops = troops.filter(t => t.owner === 'enemy').length;
+
+      if (eTowers === 0 && eTroops === 0) {
+        concludeBattle(true);
+      } else if (pTowers === 0 && pTroops === 0) {
+        concludeBattle(false);
+      }
+    }
+
+    function concludeBattle(isVictory) {
+      isBattleRunning = false;
+      const modal = document.getElementById('endBattleModal');
+      modal.classList.remove('hidden');
+
+      recordBattleV7(isVictory);
+      if (isVictory) {
+        playSfx('win');
+        const goldWon = isOnlinePvP ? 280 : activeCity.reward;
+        const ptsWon = isOnlinePvP ? 200 : 130;
+
+        state.gold += goldWon;
+        state.points += ptsWon;
+        if (!isOnlinePvP) {
+          if (!state.conquered.includes(activeCity.id)) {
+            state.conquered.push(activeCity.id);
+            state.gems += 5;
+          }
+          if (activeCity.level >= state.unlockedLevel && state.unlockedLevel < CITIES_DATA.length) {
+            state.unlockedLevel = activeCity.level + 1;
+          }
+        }
+        persistState();
+
+        document.getElementById('endIcon').textContent = '☀️';
+        document.getElementById('endTitle').textContent = isOnlinePvP ? 'سەرکەوتنی ڕاهێنان!' : `شاری ${activeCity.name} ئازاد کرا!`;
+        document.getElementById('endSubtitle').textContent = 'سەرکەوتوو بوویت؛ ئاڵای وڵاتی خۆت لەسەر بنکەکانە.';
+        document.getElementById('endGold').textContent = `+${goldWon} 🪙`;
+        document.getElementById('endPoints').textContent = `+${ptsWon} ⭐`;
+        document.getElementById('btnNextLevel').classList.toggle('hidden', isOnlinePvP || activeCity.level >= CITIES_DATA.length);
+      } else {
+        state.gold += 25;
+        state.points += 10;
+        persistState();
+
+        document.getElementById('endIcon').textContent = '🛡️';
+        document.getElementById('endTitle').textContent = 'پاشەکشەی تاکتیکی';
+        document.getElementById('endSubtitle').textContent = 'هێزەکانت ڕێکبخەوە و دووبارە هێرش بکە بۆ ئازادکردنی شارەکە!';
+        document.getElementById('endGold').textContent = '+25 🪙';
+        document.getElementById('endPoints').textContent = '+10 ⭐';
+        document.getElementById('btnNextLevel').classList.add('hidden');
+      }
+    }
+
+
+for(const [i,n,c,t] of [[1,'شال و شەپکی هەورامی',0x665c48,0xb6a18a],[2,'پۆشاکی بادینی',0x354a42,0xd1c9ad],[3,'فەرماندەی زاگرۆس',0x34312b,0xd5a44d],[4,'جلی کوردی شین',0x293b50,0xabbac2],[5,'پۆشاکی زستانی',0x77736a,0xd5d5d0],[6,'جەنگاوەری شاخ',0x514438,0x9e6e46]])SHOP_DATA.outfits.push({id:'v4outfit'+i,name:n,price:200+i*160,desc:'پۆشاکی نەریتی بە بافت و ڕەنگی تایبەت',playerColor:c,playerTrim:t,turbanColor:0x282727,enemyName:'هێزی ڕکابەر',enemyColor:0x493338,enemyHelmet:0x252525});
+for(const [i,n] of [[1,'چەکی سووک'],[2,'چەکی پاراستن'],[3,'چەکی فەرماندە'],[4,'چەکی تایبەتی']])SHOP_DATA.weapons.push({id:'v4weapon'+i,name:n,price:300+i*230,desc:'توانای زیادە لە ناو یاری',speedMult:1+i*.06,powerMult:1+i*.12,tracerColor:0xf5bd55});
+for(const [i,n] of [[1,'خانووی بەردینی هەورامان'],[2,'خانووی گڵین'],[3,'گوندی شاخاوی'],[4,'ماڵی کوردی دوو نهۆم']])SHOP_DATA.houses.push({id:'village'+i,name:n,price:250+i*220,desc:'بنکەی گوندی بە بەرهەمهێنانی زیاتر',regenMult:1+i*.12});
+
+let suspendedCity=null,suspendedPvp=false;
+let battleZoom=1,duelLevel=5,duelSeed=1,duelName='ئاسان',villageTexture=null,battlePaused=false,battleSuspended=false;
+function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
+function zoomBattle(d){battleZoom=Math.max(.45,Math.min(1.8,battleZoom+d*.15));updateCameraTransform();}
+function attachBattleGestures(dom){let points=new Map(),dist=0;dom.addEventListener('wheel',e=>{e.preventDefault();zoomBattle(Math.sign(e.deltaY));},{passive:false});dom.addEventListener('pointerdown',e=>{points.set(e.pointerId,[e.clientX,e.clientY]);try{dom.setPointerCapture(e.pointerId)}catch{}if(points.size===2){if(dragSourceTower)dragSourceTower.selRing.material.opacity=0;dragSourceTower=null;activeDragLine.visible=false;isOrbiting=false;dist=0;}},true);dom.addEventListener('pointermove',e=>{if(!points.has(e.pointerId))return;points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const [a,b]=[...points.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]);if(dist)battleZoom=Math.max(.45,Math.min(1.8,battleZoom*dist/n));dist=n;updateCameraTransform();e.stopImmediatePropagation();}},true);for(const event of ['pointerup','pointercancel'])dom.addEventListener(event,e=>{if(points.size>1)e.stopImmediatePropagation();points.delete(e.pointerId);dist=0;if(event==='pointercancel'){dragSourceTower=null;isOrbiting=false;activeDragLine.visible=false;}},true);}
+function drawMiniMap(){const c=document.getElementById('miniMap'),x=c.getContext('2d');const W=c.width,H=c.height;const span=Math.max(20,...towers.map(t=>Math.max(Math.abs(t.x),Math.abs(t.z))+3));const P=(a,b)=>[W/2+a*W/(span*2),H/2+b*H/(span*2)];const bg=x.createRadialGradient(W/2,H/2,8,W/2,H/2,W*.7);bg.addColorStop(0,'#5c6344');bg.addColorStop(1,'#1b302d');x.fillStyle=bg;x.fillRect(0,0,W,H);x.strokeStyle='#a59d7040';x.lineWidth=1;for(let j=1;j<5;j++){x.beginPath();x.ellipse(W/2,H/2,j*14,j*11,.35,0,Math.PI*2);x.stroke();}x.strokeStyle='#d5b17d48';for(const t of towers){let near=towers.filter(q=>q!==t).sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z)).slice(0,2);for(const n of near){x.beginPath();x.moveTo(...P(t.x,t.z));x.lineTo(...P(n.x,n.z));x.stroke();}}for(const t of towers){const [a,b]=P(t.x,t.z);x.fillStyle=t.owner==='player'?'#ffcb63':t.owner==='enemy'?'#f75b58':'#c2c5b7';x.fillRect(a-3,b-3,6,6);x.strokeStyle='#14201c';x.strokeRect(a-3,b-3,6,6);}for(const t of troops){const [a,b]=P(t.rig.mesh.position.x,t.rig.mesh.position.z);x.fillStyle=t.owner==='player'?'#ffcb63':'#f75b58';x.fillRect(a-1,b-1,2,2);}x.strokeStyle='#eddfb0';x.lineWidth=1;const rr=Math.min(W/2-3,Math.max(12,battleZoom*W*.39));x.save();x.translate(W/2,H/2);x.rotate(-camYaw);x.strokeRect(-rr,-rr*.75,rr*2,rr*1.5);x.restore();}
+function pauseBattle(){battlePaused=!battlePaused;document.getElementById('pauseBtn').textContent=battlePaused?'▶':'⏸';}
+function pauseToHub(){suspendedCity=activeCity;suspendedPvp=isOnlinePvP;battleSuspended=true;battlePaused=true;if(rafId)cancelAnimationFrame(rafId);document.getElementById('battleScreen').classList.add('hidden');document.getElementById('mainHub').classList.remove('hidden');document.getElementById('resumeBattle').hidden=false;}
+function resumeFromHub(){if(!battleSuspended)return;activeCity=suspendedCity;isOnlinePvP=suspendedPvp;battleSuspended=false;battlePaused=false;document.getElementById('pauseBtn').textContent='⏸';document.getElementById('mainHub').classList.add('hidden');document.getElementById('battleScreen').classList.remove('hidden');document.getElementById('resumeBattle').hidden=true;handleCanvasResize();prevTime=performance.now();gameLoop(prevTime);}
+
+  </script>
+<div id="profileGate" hidden dir="rtl"><div class="profile-card"><div class="profile-brand">☀ جەنگاوەر <small>WORLD STRATEGY • V8</small></div><h2 id="profileHeading">خۆتۆمارکردن</h2><p id="profileHint">پڕۆفایلی خۆت و وڵاتی دەستپێک دروست بکە.</p><form id="profileForm"><label>ناوی یاریزان<input id="playerName" minlength="2" maxlength="32" required autocomplete="username" placeholder="ناوی فەرماندە"></label><label>وشەی نهێنی<input id="playerPassword" type="password" minlength="6" maxlength="128" required autocomplete="new-password" placeholder="لانیکەم ٦ پیت"></label><div id="countryFields"><label>وڵاتی دەستپێک<select id="homeCountry" required></select></label><button type="button" class="secondary" onclick="detectCountry()">⌖ دیاریکردنی وڵات بە مۆڵەتی تۆ</button></div><p id="profileError" role="status"></p><button class="primary" id="profileSubmit" type="submit">دروستکردنی پڕۆفایل</button><button class="secondary" id="profileToggle" type="button" onclick="toggleProfileMode()">پڕۆفایلم هەیە • چوونەژوورەوە</button></form><div id="accountActions" hidden><button class="primary" onclick="closeAccountPanel()">گەڕانەوە بۆ یاری</button><button class="secondary" onclick="logoutWorld()">چوونەدەرەوە</button></div><small>پڕۆفایل و پێشکەوتن تەنها لەم ئامێرەدا خەزن دەبن. شوێنی ورد خەزن ناکرێت.</small></div></div>
+<script src="world-data.js"></script>
+<script src="atlas.js"></script>
+<script src="world-v6.js"></script>
+<link rel="stylesheet" href="v7.css"><script src="v7.js"></script>
+<link rel="stylesheet" href="v8.css"><script src="v8.js"></script>
+<script src="social.js"></script>
+<script>if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));</script></body>
+</html>
